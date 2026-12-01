@@ -56,6 +56,9 @@ function panelNavigationMessage(item, forceNewTab) {
   if (item.type === "web-search") {
     return { action: "web-search", query: item.query, newTab: Boolean(forceNewTab) };
   }
+  if (item.type === "url") {
+    return { action: "navigate", type: "url", url: item.url, openInCurrent: false };
+  }
   return { action: "navigate", type: item.type, url: item.url, openInCurrent: !forceNewTab };
 }
 

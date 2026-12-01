@@ -7,6 +7,7 @@ const {
   formatUrl,
   buildFlatResults,
   groupTabsByDomain,
+  parseTypedUrl,
 } = require("../src/search-utils.js");
 
 const {
@@ -89,6 +90,7 @@ async function loadLauncher(browserMock) {
   globalThis.formatUrl = formatUrl;
   globalThis.buildFlatResults = buildFlatResults;
   globalThis.groupTabsByDomain = groupTabsByDomain;
+  globalThis.parseTypedUrl = parseTypedUrl;
   globalThis.fuzzyMatch = fuzzyMatch;
   globalThis.fuzzyScore = fuzzyScore;
   globalThis.highlightFuzzyMatch = highlightFuzzyMatch;

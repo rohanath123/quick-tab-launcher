@@ -20,6 +20,29 @@ describe("background.js - navigate handler", () => {
     expect(browserMock.tabs.update).toHaveBeenCalledWith(42, { active: true });
   });
 
+  it("opens a typed URL in a new tab even if openInCurrent is true", async () => {
+    messageListener(
+      {
+        action: "navigate",
+        type: "url",
+        url: "https://youtube.com/",
+        openInCurrent: true,
+      },
+      { tab: { id: 10 } },
+      vi.fn(),
+    );
+
+    await vi.waitFor(() =>
+      expect(browserMock.tabs.create).toHaveBeenCalledWith({
+        url: "https://youtube.com/",
+        active: true,
+      }),
+    );
+    expect(browserMock.tabs.update).not.toHaveBeenCalledWith(10, {
+      url: "https://youtube.com/",
+    });
+  });
+
   it("creates new tab for bookmark type", async () => {
     messageListener(
       {

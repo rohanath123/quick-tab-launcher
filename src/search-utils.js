@@ -30,6 +30,34 @@ function isPrivilegedUrl(url) {
   return PRIVILEGED_URL_PATTERNS.some((pattern) => pattern.test(url));
 }
 
+function isTypedHost(text) {
+  const host = text.split(/[/?#]/)[0];
+  if (/^localhost(:\d+)?$/i.test(host)) return true;
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?$/i.test(host);
+}
+
+function hrefIfPublic(url) {
+  return isPrivilegedUrl(url.href) ? "" : url.href;
+}
+
+/**
+ * Turns a typed query into a navigable http(s) URL, or "" if it is a search.
+ *
+ * @param {string} query - Raw launcher input.
+ * @returns {string}
+ */
+function parseTypedUrl(query) {
+  const text = (query || "").trim();
+  if (!text || /\s/.test(text)) return "";
+  try {
+    if (/^https?:\/\//i.test(text)) return hrefIfPublic(new URL(text));
+    if (!isTypedHost(text)) return "";
+    return hrefIfPublic(new URL("https://" + text));
+  } catch {
+    return "";
+  }
+}
+
 function extractDomain(url) {
   if (!url) return "";
   try {
@@ -156,6 +184,7 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     QAL_CONFIG,
     isPrivilegedUrl,
+    parseTypedUrl,
     extractDomain,
     escapeHtml,
     escapeRegExp,

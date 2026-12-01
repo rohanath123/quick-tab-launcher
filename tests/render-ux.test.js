@@ -4,6 +4,7 @@ const {
   escapeHtml,
   highlightMatch,
   formatUrl,
+  parseTypedUrl,
 } = require("../src/search-utils.js");
 const { t, setLocaleFromStorage } = require("../src/i18n.js");
 const { createIcon } = require("../src/icons.js");
@@ -11,6 +12,7 @@ const { createIcon } = require("../src/icons.js");
 globalThis.escapeHtml = escapeHtml;
 globalThis.highlightMatch = highlightMatch;
 globalThis.formatUrl = formatUrl;
+globalThis.parseTypedUrl = parseTypedUrl;
 globalThis.t = t;
 globalThis.createIcon = createIcon;
 

@@ -139,6 +139,8 @@ describe("panel controller", () => {
     [{ type: "recent-active", id: 3 }, false, { action: "navigate", type: "tab", tabId: 3 }],
     [{ type: "recent-closed", sessionId: "s" }, false, { action: "restore-session", sessionId: "s" }],
     [{ type: "web-search", query: "words" }, true, { action: "web-search", query: "words", newTab: true }],
+    [{ type: "url", url: "https://youtube.com/" }, false, { action: "navigate", type: "url", url: "https://youtube.com/", openInCurrent: false }],
+    [{ type: "url", url: "https://youtube.com/" }, true, { action: "navigate", type: "url", url: "https://youtube.com/", openInCurrent: false }],
     [{ type: "bookmark", url: "https://example.com" }, false, { action: "navigate", type: "bookmark", url: "https://example.com", openInCurrent: true }],
     [{ type: "history", url: "https://example.com" }, true, { action: "navigate", type: "history", url: "https://example.com", openInCurrent: false }],
   ])("navigates %j and delegates the host outcome", (item, newTab, message) => {

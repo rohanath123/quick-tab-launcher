@@ -624,6 +624,45 @@ describe("accessibility of the result list", () => {
   });
 });
 
+describe("typed URL when nothing matches", () => {
+  it("opens the site in a new tab", async () => {
+    const { shadowRoot, browserMock, input } = await openWith({
+      search: () => ({ tabs: [], bookmarks: [], history: [] }),
+    });
+    await type(input, "youtube.com");
+    const row = shadowRoot.querySelector(".qal-result-item.qal-selected");
+    expect(row.dataset.type).toBe("url");
+    expect(row.textContent).toContain("youtube.com");
+
+    press(input, "Enter");
+    expect(sentActions(browserMock)).toContainEqual({
+      action: "navigate",
+      type: "url",
+      url: "https://youtube.com/",
+      openInCurrent: false,
+    });
+    expect(shadowRoot.querySelector(".qal-overlay").style.display).toBe("none");
+  });
+
+  it("still opens a new tab with Ctrl+Enter, and beats web search", async () => {
+    const { browserMock, input } = await openWith({
+      search: () => ({ tabs: [], bookmarks: [], history: [] }),
+      "get-web-search-state": { enabled: true },
+    });
+    await type(input, "youtube.com");
+    press(input, "Enter", { ctrlKey: true });
+    expect(sentActions(browserMock)).toContainEqual({
+      action: "navigate",
+      type: "url",
+      url: "https://youtube.com/",
+      openInCurrent: false,
+    });
+    expect(sentActions(browserMock)).not.toContainEqual(
+      expect.objectContaining({ action: "web-search" }),
+    );
+  });
+});
+
 describe("web search when nothing matches (R9)", () => {
   it("offers to search the web when the user turned it on", async () => {
     const { shadowRoot, browserMock, input } = await openWith({

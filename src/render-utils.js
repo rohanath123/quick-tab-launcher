@@ -32,6 +32,7 @@ const ENTER_HINT_KEYS = {
   history: "enterHint.open",
   command: "enterHint.run",
   "web-search": "enterHint.search",
+  url: "enterHint.open",
 };
 
 function createElement(tag, className) {

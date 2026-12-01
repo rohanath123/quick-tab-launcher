@@ -6,6 +6,7 @@ const {
   highlightMatch,
   formatUrl,
   buildFlatResults,
+  parseTypedUrl,
 } = require("../src/search-utils.js");
 
 const {
@@ -86,6 +87,7 @@ async function loadLauncher(browserMock) {
   globalThis.highlightMatch = highlightMatch;
   globalThis.formatUrl = formatUrl;
   globalThis.buildFlatResults = buildFlatResults;
+  globalThis.parseTypedUrl = parseTypedUrl;
   globalThis.I18N_STORAGE_KEY = I18N_STORAGE_KEY;
   globalThis.I18N_SUPPORTED_LOCALES = I18N_SUPPORTED_LOCALES;
   globalThis.t = t;

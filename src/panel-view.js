@@ -1,4 +1,4 @@
-/* global buildFlatResults, renderSearchView, updateSelection, reindexItems, renderFooterHints, isMacPlatform, QAL_CONFIG, buildToast */
+/* global buildFlatResults, parseTypedUrl, renderSearchView, updateSelection, reindexItems, renderFooterHints, isMacPlatform, QAL_CONFIG, buildToast */
 
 const PANEL_TOAST_MS = 8000;
 
@@ -95,15 +95,15 @@ function panelClearPendingConfirm(context) {
 
 function panelRebuildFlatResults(context) {
   const { state, elements } = context;
+  const query = elements.input.value.trim();
   state.flatResults = [
     ...buildFlatResults(state.results, { grouped: state.isGroupedView }),
     ...state.searchCommands.map((cmd) => ({ ...cmd, type: "command" })),
   ];
-  // Nothing matched: the web search row is the only result (R9).
-  const query = elements.input.value.trim();
-  if (state.flatResults.length === 0 && state.webSearchEnabled && query) {
-    state.flatResults = [{ type: "web-search", query }];
-  }
+  if (state.flatResults.length > 0 || !query) return;
+  const url = parseTypedUrl(query);
+  if (url) state.flatResults = [{ type: "url", url }];
+  else if (state.webSearchEnabled) state.flatResults = [{ type: "web-search", query }];
 }
 
 function panelRenderCurrentView(context, query) {
@@ -147,7 +147,7 @@ function panelRemoveResultItem(context, itemEl, tabId) {
   panelRebuildFlatResults(context);
   // Last result gone: re-render so what Enter runs (web row or nothing)
   // is what the list shows.
-  if (state.flatResults.every((item) => item.type === "web-search")) {
+  if (state.flatResults.every((item) => item.type === "web-search" || item.type === "url")) {
     state.selectedIndex = state.flatResults.length > 0 ? 0 : -1;
     panelRenderCurrentView(context, elements.input.value);
     return;

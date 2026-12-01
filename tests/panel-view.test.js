@@ -119,6 +119,29 @@ describe("panel view", () => {
     expect(panel.state.flatResults).toEqual([]);
   });
 
+  it("offers a typed URL instead of web search, even without the search permission", () => {
+    const panel = setup();
+    panel.elements.input.value = "youtube.com";
+    panel.view.rebuildFlatResults();
+    panel.view.selectNext();
+    panel.view.renderCurrentView(panel.elements.input.value);
+    expect(panel.state.flatResults).toEqual([{ type: "url", url: "https://youtube.com/" }]);
+    const row = panel.elements.results.querySelector('[data-type="url"]');
+    expect(row.getAttribute("aria-selected")).toBe("true");
+    expect(row.textContent).toContain("youtube.com");
+    panel.state.webSearchEnabled = true;
+    panel.view.rebuildFlatResults();
+    expect(panel.state.flatResults[0].type).toBe("url");
+  });
+
+  it("keeps matching tabs instead of injecting a typed URL", () => {
+    const panel = setup();
+    panel.elements.input.value = "youtube.com";
+    panel.state.results.tabs = [{ id: 1, title: "YouTube", url: "https://youtube.com/feed" }];
+    panel.view.rebuildFlatResults();
+    expect(panel.state.flatResults.map((item) => item.type)).toEqual(["tab"]);
+  });
+
   it("removes a tab and updates section count, indexes and selection", () => {
     const panel = setup();
     showTabs(panel, [1, 2, 3]);
@@ -150,6 +173,18 @@ describe("panel view", () => {
     expect(panel.state.selectedIndex).toBe(webSearchEnabled ? 0 : -1);
     expect(panel.elements.results.querySelectorAll(".qal-result-item").length).toBe(webSearchEnabled ? 1 : 0);
     expect(panel.elements.results.querySelector(webSearchEnabled ? '[data-type="web-search"]' : ".qal-empty-state").textContent).toContain("example");
+  });
+
+  it("re-renders a typed URL after the last tab closes", () => {
+    const panel = setup();
+    panel.elements.input.value = "site.com";
+    panel.state.results.tabs = [{ id: 1, title: "Page 1", url: "https://example.com/1" }];
+    panel.view.rebuildFlatResults();
+    panel.state.selectedIndex = 0;
+    panel.view.renderCurrentView("site.com");
+    panel.view.removeResultItem(panel.elements.results.querySelector(".qal-result-item"), 1);
+    expect(panel.state.flatResults).toEqual([{ type: "url", url: "https://site.com/" }]);
+    expect(panel.elements.results.querySelector('[data-type="url"]').getAttribute("aria-selected")).toBe("true");
   });
 
   it("renders footer modes and toggles expanded help", () => {

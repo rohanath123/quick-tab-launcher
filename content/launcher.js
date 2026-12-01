@@ -66,7 +66,7 @@
         isActive: () => state.isVisible,
         close: closeLauncher,
         afterNavigate: (item) => {
-          if (["recent-closed", "web-search"].includes(item.type)) closeLauncher();
+          if (["recent-closed", "web-search", "url"].includes(item.type)) closeLauncher();
         },
         runCommand,
         onNothingToConfirm: () => {

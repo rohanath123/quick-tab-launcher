@@ -5,12 +5,14 @@ const {
   highlightMatch,
   formatUrl,
   groupTabsByDomain,
+  parseTypedUrl,
 } = require("../src/search-utils.js");
 
 globalThis.escapeHtml = escapeHtml;
 globalThis.highlightMatch = highlightMatch;
 globalThis.formatUrl = formatUrl;
 globalThis.groupTabsByDomain = groupTabsByDomain;
+globalThis.parseTypedUrl = parseTypedUrl;
 
 const { fuzzyMatch, highlightFuzzyMatch } = require("../src/fuzzy.js");
 

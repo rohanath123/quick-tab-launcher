@@ -9,6 +9,7 @@ const {
   deduplicateResults,
   normalizeUrl,
   buildFlatResults,
+  parseTypedUrl,
 } = require("../src/search-utils.js");
 
 describe("QAL_CONFIG", () => {
@@ -306,6 +307,40 @@ describe("isPrivilegedUrl", () => {
     [undefined, true],
   ])("classifies %s as privileged: %s", (url, expected) => {
     expect(isPrivilegedUrl(url)).toBe(expected);
+  });
+});
+
+describe("parseTypedUrl", () => {
+  it.each([
+    ["youtube.com", "https://youtube.com/"],
+    ["  YouTube.COM/feed  ", "https://youtube.com/feed"],
+    ["https://youtube.com/watch?v=1", "https://youtube.com/watch?v=1"],
+    ["http://localhost:3000", "http://localhost:3000/"],
+    ["localhost:8080", "https://localhost:8080/"],
+    ["localhost", "https://localhost/"],
+    ["127.0.0.1", "https://127.0.0.1/"],
+  ])("parses %j as %j", (query, href) => {
+    expect(parseTypedUrl(query)).toBe(href);
+  });
+
+  it.each([
+    "fattura iva",
+    "youtube",
+    "example",
+    "",
+    "  ",
+    "javascript:alert(1)",
+    "about:config",
+    "file:///etc/passwd",
+    "https://addons.mozilla.org/foo",
+    "addons.mozilla.org",
+    "//youtube.com",
+    "https://",
+    "youtube.com:99999",
+    null,
+    undefined,
+  ])("rejects %j", (query) => {
+    expect(parseTypedUrl(query)).toBe("");
   });
 });
 

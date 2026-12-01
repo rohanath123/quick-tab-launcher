@@ -6,9 +6,9 @@ async function handleNavigate(message, senderTabId) {
       await browser.tabs.update(message.tabId, { active: true });
       const tab = await browser.tabs.get(message.tabId);
       await browser.windows.update(tab.windowId, { focused: true });
-    } else if (message.type === "bookmark" || message.type === "history") {
+    } else if (message.type === "bookmark" || message.type === "history" || message.type === "url") {
       if (isPrivilegedUrl(message.url)) return;
-      if (message.openInCurrent) {
+      if (message.type !== "url" && message.openInCurrent) {
         await browser.tabs.update(senderTabId, { url: message.url });
       } else {
         await browser.tabs.create({ url: message.url, active: true });

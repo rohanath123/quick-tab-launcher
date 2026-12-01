@@ -1,4 +1,4 @@
-/* global createElement, appendIcon, createEnterHint, createSection, createResultItem, setResultsRole, updateSelection, renderEmpty, renderNoResults, groupTabsByDomain, escapeHtml, highlightFuzzyMatch, t */
+/* global createElement, appendIcon, createEnterHint, createSection, createResultItem, setResultsRole, updateSelection, renderEmpty, renderNoResults, groupTabsByDomain, escapeHtml, highlightFuzzyMatch, t, parseTypedUrl, formatUrl */
 const SECTION_KEYS = ["tabs", "bookmarks", "history"];
 
 function renderResults(container, results, query, selectedIndex) {
@@ -134,6 +134,68 @@ function appendCommandSection(
   container.appendChild(section);
 }
 
+function createActionRow(row) {
+  const el = createElement("div", "qal-result-item qal-command-item");
+  el.setAttribute("role", "option");
+  el.setAttribute("aria-selected", "false");
+  el.dataset.type = row.type;
+  el.dataset.index = row.index;
+  const icon = createElement("span", "qal-command-icon");
+  appendIcon(icon, row.iconName);
+  const text = createElement("div", "qal-result-text");
+  const title = createElement("span", "qal-result-title");
+  title.textContent = row.titleText;
+  const desc = createElement("span", "qal-result-url qal-command-desc");
+  desc.textContent = row.descText;
+  text.append(title, desc);
+  el.append(icon, text, createEnterHint(row.hintKind));
+  return el;
+}
+
+function createWebSearchItem(query, index) {
+  return createActionRow({
+    type: "web-search",
+    index,
+    iconName: "search",
+    titleText: t("webSearch.title", { query }),
+    descText: t("webSearch.desc"),
+    hintKind: "web-search",
+  });
+}
+
+function createUrlItem(url, index) {
+  return createActionRow({
+    type: "url",
+    index,
+    iconName: "tabs",
+    titleText: formatUrl(url),
+    descText: url,
+    hintKind: "url",
+  });
+}
+
+function renderSingleOption(container, itemEl, selectedIndex) {
+  container.innerHTML = "";
+  setResultsRole(container, "listbox");
+  const section = createSection("web", 1);
+  section.appendChild(itemEl);
+  container.appendChild(section);
+  updateSelection(container, selectedIndex);
+}
+
+function renderFallbackSearch(container, query, selectedIndex, tips) {
+  const url = parseTypedUrl(query);
+  if (url) {
+    renderSingleOption(container, createUrlItem(url, 0), selectedIndex);
+    return;
+  }
+  if (tips?.webSearchEnabled) {
+    renderSingleOption(container, createWebSearchItem(query.trim(), 0), selectedIndex);
+    return;
+  }
+  renderNoResults(container, query, tips);
+}
+
 /**
  * Search view shared by the overlay and the popup: results (flat or by site),
  * then matching actions, or the empty state with tips when nothing matches.
@@ -141,40 +203,12 @@ function appendCommandSection(
  * @param {HTMLElement} container - Results container.
  * @param {object} view - { results, commands, query, selectedIndex, grouped, tips }.
  */
-function createWebSearchItem(query, index) {
-  const el = createElement("div", "qal-result-item qal-command-item");
-  el.setAttribute("role", "option");
-  el.setAttribute("aria-selected", "false");
-  el.dataset.type = "web-search";
-  el.dataset.index = index;
-  const icon = createElement("span", "qal-command-icon");
-  appendIcon(icon, "search");
-  const text = createElement("div", "qal-result-text");
-  const title = createElement("span", "qal-result-title");
-  title.textContent = t("webSearch.title", { query });
-  const desc = createElement("span", "qal-result-url qal-command-desc");
-  desc.textContent = t("webSearch.desc");
-  text.append(title, desc);
-  el.append(icon, text, createEnterHint("web-search"));
-  return el;
-}
-
 function renderSearchView(container, view) {
   const { results, commands, query, selectedIndex, grouped, tips } = view;
   const total =
     results.tabs.length + results.bookmarks.length + results.history.length;
   if (total === 0 && commands.length === 0) {
-    if (tips?.webSearchEnabled) {
-      // Nothing local matched: the way out is the web, as the only option.
-      container.innerHTML = "";
-      setResultsRole(container, "listbox");
-      const section = createSection("web", 1);
-      section.appendChild(createWebSearchItem(query.trim(), 0));
-      container.appendChild(section);
-      updateSelection(container, selectedIndex);
-      return;
-    }
-    renderNoResults(container, query, tips);
+    renderFallbackSearch(container, query, selectedIndex, tips);
     return;
   }
   const render = grouped ? renderGroupedResults : renderResults;
@@ -245,6 +279,7 @@ if (typeof module !== "undefined" && module.exports) {
     createCommandItem,
     appendCommandSection,
     createWebSearchItem,
+    createUrlItem,
     renderSearchView,
     renderCommandResults,
     renderRecentTabs,
