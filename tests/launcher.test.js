@@ -7,6 +7,7 @@ const {
   formatUrl,
   buildFlatResults,
   parseTypedUrl,
+  queryDestination,
 } = require("../src/search-utils.js");
 
 const {
@@ -88,6 +89,7 @@ async function loadLauncher(browserMock) {
   globalThis.formatUrl = formatUrl;
   globalThis.buildFlatResults = buildFlatResults;
   globalThis.parseTypedUrl = parseTypedUrl;
+  globalThis.queryDestination = queryDestination;
   globalThis.I18N_STORAGE_KEY = I18N_STORAGE_KEY;
   globalThis.I18N_SUPPORTED_LOCALES = I18N_SUPPORTED_LOCALES;
   globalThis.t = t;
@@ -119,6 +121,7 @@ async function loadLauncher(browserMock) {
     require("../src/panel-controller.js"),
     require("../content/launcher-dom.js"),
     require("../content/duplicates-banner.js"),
+    require("../content/launcher-focus.js"),
     require("../src/render-utils.js"),
     require("../src/render-states.js"),
     require("../src/render-views.js"),
@@ -259,6 +262,37 @@ describe("launcher.js - toggle behavior", () => {
     expect(empty).toBeTruthy();
     expect(empty.textContent).toContain("Inizia a digitare");
   });
+
+  it("opens when the parent frame asks the bar to open", () => {
+    window.dispatchEvent(new MessageEvent("message", {
+      data: { source: "qal", action: "open" },
+      origin: window.location.origin,
+      source: window,
+    }));
+    expect(shadowRoot.querySelector(".qal-overlay").style.display).toBe("");
+  });
+
+  it("opens when the parent frame posts a toggle message", () => {
+    window.dispatchEvent(new MessageEvent("message", {
+      data: { source: "qal", action: "toggle" },
+      origin: window.location.origin,
+      source: window,
+    }));
+    expect(shadowRoot.querySelector(".qal-overlay").style.display).toBe("");
+  });
+
+  it("keeps typing in the launcher when the page still has focus", () => {
+    messageListener({ action: "toggle" });
+    const pageField = document.createElement("input");
+    document.body.append(pageField);
+    pageField.focus();
+    pageField.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "y", bubbles: true, cancelable: true, composed: true }),
+    );
+    expect(shadowRoot.querySelector(".qal-input").value).toBe("y");
+    expect(pageField.value).toBe("");
+    pageField.remove();
+  });
 });
 
 describe("launcher.js - keyboard navigation", () => {
@@ -292,7 +326,8 @@ describe("launcher.js - keyboard navigation", () => {
     await typeAndFlush(input, "tab");
 
     const items = shadowRoot.querySelectorAll(".qal-result-item");
-    expect(items.length).toBe(3);
+    expect(items.length).toBe(2);
+    expect(items[0].dataset.type).toBe("web-search");
     expect(items[0].classList.contains("qal-selected")).toBe(true);
   });
 
@@ -367,7 +402,7 @@ describe("launcher.js - keyboard navigation", () => {
     expect(overlay.style.display).toBe("none");
   });
 
-  it("navigates to tab on Enter", async () => {
+  it("googles on Enter when the query is not a URL", async () => {
     messageListener({ action: "toggle" });
     const input = shadowRoot.querySelector(".qal-input");
     await typeAndFlush(input, "tab");
@@ -378,9 +413,9 @@ describe("launcher.js - keyboard navigation", () => {
 
     expect(browserMock.runtime.sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: "navigate",
-        type: "tab",
-        tabId: 1,
+        action: "web-search",
+        query: "tab",
+        newTab: true,
       }),
     );
   });
@@ -416,7 +451,7 @@ describe("launcher.js - result rendering", () => {
     delete globalThis.browser;
   });
 
-  it("shows no-results message when search returns empty", async () => {
+  it("googles when search returns empty and the query is not a URL", async () => {
     browserMock.runtime.sendMessage.mockResolvedValue({
       tabs: [],
       bookmarks: [],
@@ -427,9 +462,9 @@ describe("launcher.js - result rendering", () => {
     const input = shadowRoot.querySelector(".qal-input");
     await typeAndFlush(input, "nonexistent");
 
-    const empty = shadowRoot.querySelector(".qal-empty-state");
-    expect(empty).toBeTruthy();
-    expect(empty.innerHTML).toContain("nonexistent");
+    const row = shadowRoot.querySelector('[data-type="web-search"]');
+    expect(row).toBeTruthy();
+    expect(row.textContent).toContain("nonexistent");
   });
 
   it("renders section headers with correct counts", async () => {
@@ -452,9 +487,10 @@ describe("launcher.js - result rendering", () => {
     const counts = shadowRoot.querySelectorAll(".qal-section-count");
     expect(counts[0].textContent).toBe("1");
     expect(counts[1].textContent).toBe("2");
+    expect(shadowRoot.querySelector('[data-section="tabs"]')).toBeNull();
   });
 
-  it("shows close button only for tab results", async () => {
+  it("does not list open tabs among typed search results", async () => {
     browserMock.runtime.sendMessage.mockResolvedValue({
       tabs: [{ id: 1, title: "Tab", url: "https://a.com", favIconUrl: null }],
       bookmarks: [{ id: "b1", title: "BM", url: "https://b.com" }],
@@ -465,13 +501,10 @@ describe("launcher.js - result rendering", () => {
     const input = shadowRoot.querySelector(".qal-input");
     await typeAndFlush(input, "test");
 
-    const items = shadowRoot.querySelectorAll(".qal-result-item");
-    expect(items).toHaveLength(2);
-
-    const closeBtns = shadowRoot.querySelectorAll(".qal-close-tab");
-    expect(closeBtns).toHaveLength(1);
-    const tabItem = closeBtns[0].closest(".qal-result-item");
-    expect(tabItem.dataset.type).toBe("tabs");
+    expect(shadowRoot.querySelector('[data-type="tabs"]')).toBeNull();
+    expect(shadowRoot.querySelector(".qal-close-tab")).toBeNull();
+    expect(shadowRoot.querySelector('[data-type="web-search"]')).toBeTruthy();
+    expect(shadowRoot.querySelector('[data-type="bookmarks"]')).toBeTruthy();
   });
 
   it("shows empty state for cleared input", async () => {
@@ -530,8 +563,9 @@ describe("launcher.js - window badge", () => {
     const input = shadowRoot.querySelector(".qal-input");
     await typeAndFlush(input, "other");
 
-    const badge = shadowRoot.querySelector(".qal-window-badge");
-    expect(badge).toBeTruthy();
+    expect(shadowRoot.querySelector('[data-type="tabs"]')).toBeNull();
+    expect(shadowRoot.querySelector(".qal-window-badge")).toBeNull();
+    expect(shadowRoot.querySelector('[data-type="web-search"]')).toBeTruthy();
   });
 
   it("does not show window badge for tab from current window", async () => {
@@ -595,8 +629,9 @@ describe("launcher.js - content match badge", () => {
     const input = shadowRoot.querySelector(".qal-input");
     await typeAndFlush(input, "content");
 
-    const badge = shadowRoot.querySelector(".qal-content-badge");
-    expect(badge).toBeTruthy();
+    expect(shadowRoot.querySelector('[data-type="tabs"]')).toBeNull();
+    expect(shadowRoot.querySelector(".qal-content-badge")).toBeNull();
+    expect(shadowRoot.querySelector('[data-type="web-search"]')).toBeTruthy();
   });
 
   it("does NOT show content badge for tab without isContentMatch", async () => {
@@ -653,21 +688,25 @@ describe("launcher.js - close tab via click", () => {
   let browserMock;
   let shadowRoot;
   let messageListener;
+  let recentActive;
 
   beforeEach(async () => {
     document.documentElement.innerHTML = "<head></head><body></body>";
     browserMock = createBrowserMock();
-    const searchReply = {
-      tabs: [
-        { id: 10, title: "Tab A", url: "https://a.com", favIconUrl: null },
-        { id: 11, title: "Tab B", url: "https://b.com", favIconUrl: null },
-      ],
-      bookmarks: [],
-      history: [],
-    };
-    browserMock.runtime.sendMessage.mockImplementation(async (msg) =>
-      msg.action === "close-tab" ? { closed: 1 } : searchReply,
-    );
+    recentActive = [
+      { id: 10, title: "Tab A", url: "https://a.com", favIconUrl: null },
+      { id: 11, title: "Tab B", url: "https://b.com", favIconUrl: null },
+    ];
+    browserMock.runtime.sendMessage.mockImplementation(async (msg) => {
+      if (msg.action === "close-tab") {
+        recentActive = recentActive.filter((tab) => tab.id !== msg.tabId);
+        return { closed: 1 };
+      }
+      if (msg.action === "get-recent-tabs") {
+        return { recentActive, recentlyClosed: [] };
+      }
+      return { tabs: [], bookmarks: [], history: [] };
+    });
     ({ shadowRoot, messageListener } = await loadLauncher(browserMock));
   });
 
@@ -679,8 +718,9 @@ describe("launcher.js - close tab via click", () => {
 
   it("sends close-tab message and removes item from results on close button click", async () => {
     messageListener({ action: "toggle" });
-    const input = shadowRoot.querySelector(".qal-input");
-    await typeAndFlush(input, "tab");
+    await vi.waitFor(() =>
+      expect(shadowRoot.querySelector(".qal-close-tab")).toBeTruthy(),
+    );
 
     const closeBtn = shadowRoot.querySelector(".qal-close-tab");
     closeBtn.click();
@@ -694,33 +734,31 @@ describe("launcher.js - close tab via click", () => {
   });
 
   it("removes the tabs section when the last tab is closed", async () => {
-    browserMock.runtime.sendMessage.mockImplementation(async (msg) =>
-      msg.action === "close-tab"
-        ? { closed: 1 }
-        : {
-            tabs: [
-              {
-                id: 10,
-                title: "Only Tab",
-                url: "https://a.com",
-                favIconUrl: null,
-              },
-            ],
-            bookmarks: [],
-            history: [],
-          },
-    );
+    recentActive = [
+      { id: 10, title: "Only Tab", url: "https://a.com", favIconUrl: null },
+    ];
+    browserMock.runtime.sendMessage.mockImplementation(async (msg) => {
+      if (msg.action === "close-tab") {
+        recentActive = recentActive.filter((tab) => tab.id !== msg.tabId);
+        return { closed: 1 };
+      }
+      if (msg.action === "get-recent-tabs") {
+        return { recentActive, recentlyClosed: [] };
+      }
+      return { tabs: [], bookmarks: [], history: [] };
+    });
 
     messageListener({ action: "toggle" });
-    const input = shadowRoot.querySelector(".qal-input");
-    await typeAndFlush(input, "tab");
+    await vi.waitFor(() =>
+      expect(shadowRoot.querySelector(".qal-close-tab")).toBeTruthy(),
+    );
 
     const closeBtn = shadowRoot.querySelector(".qal-close-tab");
     closeBtn.click();
 
     await vi.waitFor(() =>
       expect(
-        shadowRoot.querySelector('.qal-section[data-section="tabs"]'),
+        shadowRoot.querySelector('.qal-section[data-section="recent-active"]'),
       ).toBeNull(),
     );
   });
@@ -766,7 +804,7 @@ describe("launcher.js - result item click navigation", () => {
     item.click();
 
     expect(browserMock.runtime.sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ action: "navigate" }),
+      expect.objectContaining({ action: "web-search", query: "click", newTab: true }),
     );
   });
 
@@ -785,7 +823,7 @@ describe("launcher.js - result item click navigation", () => {
 
     browserMock.runtime.sendMessage.mockClear();
 
-    const item = shadowRoot.querySelector(".qal-result-item");
+    const item = shadowRoot.querySelector('[data-type="bookmarks"]');
     item.dispatchEvent(
       new MouseEvent("click", { bubbles: true, ctrlKey: true }),
     );
@@ -826,7 +864,7 @@ describe("launcher.js - renderError on sendMessage rejection", () => {
     delete globalThis.browser;
   });
 
-  it("shows error message when sendMessage rejects", async () => {
+  it("keeps Google search available when background search rejects", async () => {
     browserMock.runtime.sendMessage.mockRejectedValue(
       new Error("network error"),
     );
@@ -835,9 +873,7 @@ describe("launcher.js - renderError on sendMessage rejection", () => {
     const input = shadowRoot.querySelector(".qal-input");
     await typeAndFlush(input, "something");
 
-    const error = shadowRoot.querySelector(".qal-empty-state");
-    expect(error).toBeTruthy();
-    expect(error.textContent).toContain("Errore");
+    expect(shadowRoot.querySelector('[data-type="web-search"]')).toBeTruthy();
   });
 });
 
@@ -936,7 +972,7 @@ describe("launcher.js - createFavicon with invalid URL", () => {
     const items = shadowRoot.querySelectorAll(".qal-result-item");
     expect(items.length).toBeGreaterThan(0);
 
-    const favicon = items[0].querySelector(".qal-favicon");
+    const favicon = shadowRoot.querySelector('[data-type="bookmarks"] .qal-favicon');
     expect(favicon).toBeTruthy();
     expect(favicon.tagName).toBe("SPAN");
   });
@@ -966,23 +1002,14 @@ describe("launcher.js - loading indicator", () => {
     delete globalThis.browser;
   });
 
-  it("shows loading indicator after threshold when search is slow", async () => {
+  it("shows Google search immediately while background search is slow", async () => {
     messageListener({ action: "toggle" });
     const input = shadowRoot.querySelector(".qal-input");
     input.value = "slow";
     input.dispatchEvent(new Event("input"));
 
-    // Wait for debounce + loading threshold
-    await new Promise((r) =>
-      setTimeout(
-        r,
-        QAL_CONFIG.DEBOUNCE_MS + QAL_CONFIG.LOADING_THRESHOLD_MS + 50,
-      ),
-    );
-
-    const loading = shadowRoot.querySelector(".qal-loading");
-    expect(loading).toBeTruthy();
-    expect(loading.textContent).toContain("Ricerca in corso");
+    expect(shadowRoot.querySelector('[data-type="web-search"]')).toBeTruthy();
+    expect(shadowRoot.querySelector(".qal-loading")).toBeNull();
   });
 });
 

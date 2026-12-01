@@ -172,13 +172,24 @@ describe("duplicates banner (A4)", () => {
   });
 });
 
+function recentActiveReplies(extra = {}) {
+  return {
+    "get-recent-tabs": {
+      recentActive: [
+        { id: 10, title: "Pull requests", url: "https://github.com/pulls" },
+        { id: 11, title: "Issues", url: "https://github.com/issues" },
+      ],
+      recentlyClosed: [],
+    },
+    ...extra,
+  };
+}
+
 describe("closing tabs from the panel (R5, R6)", () => {
   it("Alt+W closes the selected tab and offers undo", async () => {
-    const { shadowRoot, browserMock, input } = await openWith({
-      search: SEARCH_TABS,
-      "close-tab": { closed: 1 },
-    });
-    await type(input, "git");
+    const { shadowRoot, browserMock, input } = await openWith(
+      recentActiveReplies({ "close-tab": { closed: 1 } }),
+    );
 
     const event = press(input, "w", { code: "KeyW", altKey: true });
     await settle();
@@ -188,18 +199,15 @@ describe("closing tabs from the panel (R5, R6)", () => {
       action: "close-tab",
       tabId: 10,
     });
-    expect(shadowRoot.querySelectorAll(".qal-result-item")).toHaveLength(1);
     expect(shadowRoot.querySelector(".qal-toast").textContent).toContain(
       "Scheda chiusa: Pull requests",
     );
   });
 
   it("offers no undo when the tab could not be closed", async () => {
-    const { shadowRoot, input } = await openWith({
-      search: SEARCH_TABS,
-      "close-tab": { closed: 0 },
-    });
-    await type(input, "git");
+    const { shadowRoot, input } = await openWith(
+      recentActiveReplies({ "close-tab": { closed: 0 } }),
+    );
     press(input, "w", { code: "KeyW", altKey: true });
     await settle();
     expect(shadowRoot.querySelector(".qal-toast")).toBeNull();
@@ -207,11 +215,9 @@ describe("closing tabs from the panel (R5, R6)", () => {
   });
 
   it("holding Alt+W closes one tab per press, not on key repeat", async () => {
-    const { browserMock, input } = await openWith({
-      search: SEARCH_TABS,
-      "close-tab": { closed: 1 },
-    });
-    await type(input, "git");
+    const { browserMock, input } = await openWith(
+      recentActiveReplies({ "close-tab": { closed: 1 } }),
+    );
     press(input, "w", { code: "KeyW", altKey: true });
     press(input, "w", { code: "KeyW", altKey: true, repeat: true });
     await settle();
@@ -222,11 +228,9 @@ describe("closing tabs from the panel (R5, R6)", () => {
   });
 
   it("Alt+Z reopens the tab just closed", async () => {
-    const { browserMock, input } = await openWith({
-      search: SEARCH_TABS,
-      "close-tab": { closed: 1 },
-    });
-    await type(input, "git");
+    const { browserMock, input } = await openWith(
+      recentActiveReplies({ "close-tab": { closed: 1 } }),
+    );
     press(input, "w", { code: "KeyW", altKey: true });
     await settle();
 
@@ -249,8 +253,7 @@ describe("closing tabs from the panel (R5, R6)", () => {
   });
 
   it("the selected row shows its close button", async () => {
-    const { shadowRoot, input } = await openWith({ search: SEARCH_TABS });
-    await type(input, "git");
+    const { shadowRoot } = await openWith(recentActiveReplies());
     const selected = shadowRoot.querySelector(".qal-result-item.qal-selected");
     expect(selected.querySelector(".qal-close-tab")).not.toBeNull();
   });
@@ -268,6 +271,7 @@ describe("actions in normal search (R7)", () => {
     );
     expect(section.textContent).toContain("Silenzia scheda");
 
+    press(input, "ArrowDown");
     press(input, "Enter");
     await settle();
     expect(sentActions(browserMock)).toContainEqual({
@@ -282,29 +286,29 @@ describe("actions in normal search (R7)", () => {
     const sections = [...shadowRoot.querySelectorAll(".qal-section")].map(
       (s) => s.dataset.section,
     );
-    expect(sections).toEqual(["tabs", "commands"]);
+    expect(sections).toEqual(["web", "commands"]);
   });
 });
 
 describe("no results (R8)", () => {
-  it("suggests what to try, including text search", async () => {
+  it("googles when nothing matches in bookmarks or history", async () => {
     const { shadowRoot, input } = await openWith();
     await type(input, "fattura iva");
-    const tips = shadowRoot.querySelector(".qal-tips");
-    expect(tips.textContent).toContain("meno parole");
-    expect(tips.textContent).toContain("30 giorni");
-    expect(
-      tips.querySelector('[data-qal-action="enable-fulltext"]'),
-    ).not.toBeNull();
+    const row = shadowRoot.querySelector(".qal-result-item.qal-selected");
+    expect(row.dataset.type).toBe("web-search");
+    expect(row.textContent).toContain("Cerca «fattura iva» sul web");
+    expect(shadowRoot.querySelector(".qal-tips")).toBeNull();
   });
 
-  it("the text search tip turns text search on", async () => {
-    const { shadowRoot, input } = await openWith();
-    globalThis.QAL_CONFIG.ENABLE_FULLTEXT_SEARCH = false;
+  it("Enter searches Google in a new tab", async () => {
+    const { browserMock, input } = await openWith();
     await type(input, "fattura iva");
-    shadowRoot.querySelector('[data-qal-action="enable-fulltext"]').click();
-    expect(globalThis.QAL_CONFIG.ENABLE_FULLTEXT_SEARCH).toBe(true);
-    globalThis.QAL_CONFIG.ENABLE_FULLTEXT_SEARCH = false;
+    press(input, "Enter");
+    expect(sentActions(browserMock)).toContainEqual({
+      action: "web-search",
+      query: "fattura iva",
+      newTab: true,
+    });
   });
 });
 
@@ -591,7 +595,7 @@ describe("review fixes - timing and state", () => {
     const titles = [...shadowRoot.querySelectorAll(".qal-result-title")].map(
       (el) => el.textContent,
     );
-    expect(titles).toEqual(["Fresh"]);
+    expect(titles).toEqual(["Cerca «new» sul web"]);
   });
 });
 
@@ -602,11 +606,11 @@ describe("accessibility of the result list", () => {
     const list = shadowRoot.querySelector(".qal-results");
     expect(list.getAttribute("role")).toBe("listbox");
     const group = list.querySelector('[role="group"]');
-    expect(group.getAttribute("aria-labelledby")).toBe("qal-section-tabs");
-    expect(list.querySelector(".qal-close-tab").tabIndex).toBe(-1);
+    expect(group.getAttribute("aria-labelledby")).toBe("qal-section-web");
+    expect(list.querySelector(".qal-close-tab")).toBeNull();
   });
 
-  it("becomes a status message, without an active option, when empty", async () => {
+  it("stays a listbox with Google selected when nothing else matches", async () => {
     const { shadowRoot, input } = await openWith({ search: SEARCH_TABS });
     await type(input, "git");
     expect(input.hasAttribute("aria-activedescendant")).toBe(true);
@@ -618,9 +622,12 @@ describe("accessibility of the result list", () => {
     }));
     await type(input, "zzzz");
     expect(shadowRoot.querySelector(".qal-results").getAttribute("role")).toBe(
-      "status",
+      "listbox",
     );
-    expect(input.hasAttribute("aria-activedescendant")).toBe(false);
+    expect(input.hasAttribute("aria-activedescendant")).toBe(true);
+    expect(
+      shadowRoot.querySelector(".qal-result-item.qal-selected").dataset.type,
+    ).toBe("web-search");
   });
 });
 
@@ -664,10 +671,8 @@ describe("typed URL when nothing matches", () => {
 });
 
 describe("web search when nothing matches (R9)", () => {
-  it("offers to search the web when the user turned it on", async () => {
-    const { shadowRoot, browserMock, input } = await openWith({
-      "get-web-search-state": { enabled: true },
-    });
+  it("offers to search Google for a non-URL query", async () => {
+    const { shadowRoot, browserMock, input } = await openWith();
     await type(input, "fattura iva");
     const row = shadowRoot.querySelector(".qal-result-item.qal-selected");
     expect(row.textContent).toContain("Cerca «fattura iva» sul web");
@@ -679,15 +684,13 @@ describe("web search when nothing matches (R9)", () => {
     expect(sentActions(browserMock)).toContainEqual({
       action: "web-search",
       query: "fattura iva",
-      newTab: false,
+      newTab: true,
     });
     expect(shadowRoot.querySelector(".qal-overlay").style.display).toBe("none");
   });
 
-  it("Ctrl+Enter searches in a new tab", async () => {
-    const { browserMock, input } = await openWith({
-      "get-web-search-state": { enabled: true },
-    });
+  it("Ctrl+Enter also searches in a new tab", async () => {
+    const { browserMock, input } = await openWith();
     await type(input, "fattura iva");
     press(input, "Enter", { ctrlKey: true });
     expect(sentActions(browserMock)).toContainEqual({
@@ -697,34 +700,22 @@ describe("web search when nothing matches (R9)", () => {
     });
   });
 
-  it("without the permission, says where to turn it on", async () => {
+  it("googles even without the optional search permission", async () => {
     const { shadowRoot, input } = await openWith({
       "get-web-search-state": { enabled: false },
     });
     await type(input, "fattura iva");
-    expect(shadowRoot.querySelector(".qal-tips").textContent).toContain(
-      "cercare sul web",
-    );
+    expect(shadowRoot.querySelector(".qal-tips")).toBeNull();
     expect(
       shadowRoot.querySelector('.qal-result-item[data-type="web-search"]'),
-    ).toBeNull();
+    ).not.toBeNull();
   });
 });
 
 describe("web row after closing the last result (R9 review)", () => {
   it("shows the web row that Enter will run", async () => {
-    const { shadowRoot, browserMock, input } = await openWith({
-      "get-web-search-state": { enabled: true },
-      search: () => ({
-        tabs: [{ id: 5, title: "Solo", url: "https://solo.com" }],
-        bookmarks: [],
-        history: [],
-      }),
-      "close-tab": { closed: 1 },
-    });
+    const { shadowRoot, browserMock, input } = await openWith();
     await type(input, "solo");
-    press(input, "w", { code: "KeyW", altKey: true });
-    await settle();
 
     const row = shadowRoot.querySelector(".qal-result-item.qal-selected");
     expect(row.dataset.type).toBe("web-search");
@@ -732,7 +723,7 @@ describe("web row after closing the last result (R9 review)", () => {
     expect(sentActions(browserMock)).toContainEqual({
       action: "web-search",
       query: "solo",
-      newTab: false,
+      newTab: true,
     });
   });
 });

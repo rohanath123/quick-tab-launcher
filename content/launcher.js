@@ -1,9 +1,11 @@
-/* global createPanelState, browser, QAL_CONFIG, loadStoredConfig, applyConfigChange, CONFIG_STORAGE_KEY, t, loadLocale, onLocaleChange, I18N_STORAGE_KEY, I18N_SUPPORTED_LOCALES, setLocaleFromStorage, detectLocale, createOverlayDOM, translateOverlayDOM, createDuplicatesBanner, renderEmpty, filterCommands, tCount, renderGuide, renderQuickActions, buildToast, loadGuideState, saveGuideState, registerGuideOpen, dismissGuide, shouldShowGuide, createPanelController */
+/* global createPanelState, browser, QAL_CONFIG, loadStoredConfig, applyConfigChange, CONFIG_STORAGE_KEY, t, loadLocale, onLocaleChange, I18N_STORAGE_KEY, I18N_SUPPORTED_LOCALES, setLocaleFromStorage, detectLocale, createOverlayDOM, translateOverlayDOM, createLauncherHost, setOverlayOpen, createDuplicatesBanner, createFocusTrap, renderEmpty, filterCommands, tCount, renderGuide, renderQuickActions, buildToast, loadGuideState, saveGuideState, registerGuideOpen, dismissGuide, shouldShowGuide, createPanelController */
 
 (function () {
   "use strict";
 
   const HOST_ELEMENT_ID = "qal-shadow-host";
+  const GENERATION_KEY = "__qalLauncherGeneration";
+  const generation = (window[GENERATION_KEY] = (window[GENERATION_KEY] || 0) + 1);
   const PAGE_TOAST_MS = 6000;
   const QUICK_COMMAND_IDS = [
     "close-duplicates",
@@ -26,13 +28,14 @@
   let panelView;
   let panelController;
   let duplicatesBanner;
+  let focusTrap;
+
+  function isCurrentLauncher() {
+    return window[GENERATION_KEY] === generation;
+  }
 
   function init() {
-    if (document.getElementById(HOST_ELEMENT_ID)) return;
-
-    const host = document.createElement("div");
-    host.id = HOST_ELEMENT_ID;
-    document.documentElement.appendChild(host);
+    const host = createLauncherHost(HOST_ELEMENT_ID);
 
     state.shadowRoot = host.attachShadow({ mode: "closed" });
     loadStyles();
@@ -49,6 +52,17 @@
       },
     });
     setupListeners();
+    setupFocusTrap(host);
+  }
+
+  function setupFocusTrap(host) {
+    focusTrap = createFocusTrap({
+      getHost: () => host,
+      getInput: () => state.elements.input,
+      isActive: () => state.isVisible,
+      onTyped: () => panelController.handleInput(),
+      onCommandKey: (event) => panelController.handleKeydown(event),
+    });
   }
 
   function loadStyles() {
@@ -118,8 +132,9 @@
   }
 
   function openLauncher() {
+    if (!state.elements.overlay || !focusTrap) return;
     state.isVisible = true;
-    state.elements.overlay.style.display = "";
+    setOverlayOpen(state.elements.overlay, true);
     state.elements.input.value = "";
     state.selectedIndex = -1;
     state.flatResults = [];
@@ -140,16 +155,13 @@
     panelController.fetchActiveTabState();
     panelController.fetchWebSearchState();
     showGuideIfNeeded();
-
-    requestAnimationFrame(() => {
-      state.elements.input.focus();
-      state.elements.input.select();
-    });
+    focusTrap.arm();
   }
 
   function closeLauncher() {
     state.isVisible = false;
-    state.elements.overlay.style.display = "none";
+    if (focusTrap) focusTrap.disarm();
+    if (state.elements.overlay) setOverlayOpen(state.elements.overlay, false);
     panelController.cancelPendingSearch();
     state.results = { tabs: [], bookmarks: [], history: [] };
     state.searchCommands = [];
@@ -157,6 +169,12 @@
     state.flatResults = [];
     state.pendingConfirmId = null;
     panelView.hidePanelToast();
+    notifyParent("closed");
+  }
+
+  function notifyParent(action) {
+    if (window.parent === window) return;
+    window.parent.postMessage({ source: "qal", action }, "*");
   }
 
   function quickCommands() {
@@ -284,20 +302,34 @@
   // on-demand injection is not lost: it waits until the panel exists.
   let isReady = false;
   let hasPendingToggle = false;
-  browser.runtime.onMessage.addListener((message) => {
+
+  function handleHostMessage(message) {
+    if (!isCurrentLauncher()) return;
     if (!isReady) {
-      if (message.action === "toggle") hasPendingToggle = !hasPendingToggle;
+      if (message.action === "open" || message.action === "toggle") hasPendingToggle = true;
+      if (message.action === "close") hasPendingToggle = false;
+      return;
+    }
+    if (message.action === "open") {
+      if (!state.isVisible) openLauncher();
       return;
     }
     if (message.action === "toggle") toggleLauncher();
     if (message.action === "close") closeLauncher();
+  }
+
+  browser.runtime.onMessage.addListener(handleHostMessage);
+  window.addEventListener("message", (event) => {
+    if (event.source !== window.parent || event.data?.source !== "qal") return;
+    handleHostMessage(event.data);
   });
 
   async function bootstrap() {
     await Promise.all([loadConfig(), loadLocale()]);
     init();
     isReady = true;
-    if (hasPendingToggle) toggleLauncher();
+    notifyParent("ready");
+    if (hasPendingToggle) openLauncher();
   }
 
   if (document.readyState === "loading") {

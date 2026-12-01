@@ -65,6 +65,19 @@ function createLauncherSlots(input) {
   return { quickActions, guide, toastSlot, duplicatesSlot, results, footer };
 }
 
+function createLauncherHost(id) {
+  document.getElementById(`${id}-modal`)?.remove();
+  document.getElementById(id)?.remove();
+  const host = document.createElement("div");
+  host.id = id;
+  document.documentElement.append(host);
+  return host;
+}
+
+function setOverlayOpen(overlay, open) {
+  overlay.style.display = open ? "" : "none";
+}
+
 function createOverlayDOM(shadowRoot) {
   const overlay = createElement("div", "qal-overlay");
   overlay.style.display = "none";
@@ -98,5 +111,5 @@ function translateOverlayDOM(elements) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { createOverlayDOM, translateOverlayDOM };
+  module.exports = { createOverlayDOM, translateOverlayDOM, createLauncherHost, setOverlayOpen };
 }

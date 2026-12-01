@@ -32,8 +32,9 @@ export function createBrowserMock() {
       openOptionsPage: vi.fn().mockResolvedValue(undefined),
       onInstalled: { addListener: vi.fn() },
       sendMessage: vi.fn().mockResolvedValue(undefined),
+      getURL: vi.fn((path) => `moz-extension://fake-id/${path}`),
       getManifest: vi.fn(() => ({
-        content_scripts: [{ js: ["src/i18n.js", "content/launcher.js"] }],
+        content_scripts: [{ js: ["content/overlay-host.js"] }],
       })),
     },
     storage: {
@@ -64,6 +65,8 @@ export function createBrowserMock() {
     },
     windows: {
       update: vi.fn().mockResolvedValue({}),
+      create: vi.fn().mockResolvedValue({}),
+      getCurrent: vi.fn().mockResolvedValue({ left: 0, top: 0, width: 1280, height: 800 }),
       onFocusChanged: { addListener: vi.fn() },
       WINDOW_ID_NONE: -1,
     },
@@ -111,9 +114,6 @@ export function loadBackground(browserMock) {
   if (bg && bg.isPrivilegedUrl) {
     globalThis.isPrivilegedUrl = bg.isPrivilegedUrl;
   }
-  if (bg && bg.updatePopupForTab) {
-    globalThis.updatePopupForTab = bg.updatePopupForTab;
-  }
 
   const commandListener =
     browserMock.commands.onCommand.addListener.mock.calls[0][0];
@@ -130,7 +130,6 @@ export function loadBackground(browserMock) {
   // so individual tests can assert cleanly on their own interactions.
   browserMock.tabs.query.mockClear();
   browserMock.tabs.sendMessage.mockClear();
-  browserMock.browserAction.setPopup.mockClear();
 
   return {
     commandListener,

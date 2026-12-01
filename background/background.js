@@ -2,24 +2,15 @@
 
 const PRODUCT_NAME = "Quick Tab Launcher";
 const TOGGLE_COMMAND = "toggle-launcher";
+const LAUNCHER_WINDOW_WIDTH = 640;
+const LAUNCHER_WINDOW_HEIGHT = 480;
 
-// Read synchronously by the shortcut handler: openPopup() only works while
-// the keyboard shortcut still counts as a user action, i.e. before any await.
 let isActiveTabPrivileged = false;
+let lastWindowBounds = null;
 
-async function updatePopupForTab(tabId) {
-  try {
-    const tab = await browser.tabs.get(tabId);
-    isActiveTabPrivileged = isPrivilegedUrl(tab.url);
-    if (isActiveTabPrivileged) {
-      await browser.browserAction.setPopup({ popup: "popup/popup.html" });
-    } else {
-      await browser.browserAction.setPopup({ popup: "" });
-    }
-  } catch (err) {
-    console.warn("Quick TAB Launcher: popup update failed", err);
-  }
-}
+browser.browserAction.setPopup({ popup: "" }).catch((err) => {
+  console.warn("Quick TAB Launcher: popup clear failed", err);
+});
 
 async function initConfig() {
   const userConfig = await loadUserConfig();
@@ -54,22 +45,66 @@ async function injectLauncher(tabId) {
   }
 }
 
+function centeredLauncherOptions() {
+  const options = {
+    url: browser.runtime.getURL("popup/popup.html"),
+    type: "popup",
+    width: LAUNCHER_WINDOW_WIDTH,
+    height: LAUNCHER_WINDOW_HEIGHT,
+  };
+  if (!lastWindowBounds) return options;
+  const current = lastWindowBounds;
+  options.left = Math.round((current.left || 0) + ((current.width || LAUNCHER_WINDOW_WIDTH) - LAUNCHER_WINDOW_WIDTH) / 2);
+  options.top = Math.round((current.top || 0) + ((current.height || LAUNCHER_WINDOW_HEIGHT) - LAUNCHER_WINDOW_HEIGHT) / 3);
+  return options;
+}
+
+function openCenteredLauncher() {
+  return browser.windows.create(centeredLauncherOptions()).catch((err) => {
+    console.log("Quick TAB Launcher: overlay window failed", err.message);
+  });
+}
+
+async function injectAndToggle(tabId) {
+  try {
+    await injectLauncher(tabId);
+    await browser.tabs.sendMessage(tabId, { action: "toggle" });
+    return true;
+  } catch (err) {
+    console.log("Quick TAB Launcher: pagina non supportata", err.message);
+    return false;
+  }
+}
+
+async function toggleOverlayOnTab(tabId) {
+  try {
+    await browser.tabs.sendMessage(tabId, { action: "toggle" });
+  } catch {
+    if (!await injectAndToggle(tabId)) await openCenteredLauncher();
+  }
+}
+
 async function toggleLauncher() {
   const [activeTab] = await browser.tabs.query({
     active: true,
     currentWindow: true,
   });
   if (!activeTab?.id) return;
+  if (isPrivilegedUrl(activeTab.url)) return openCenteredLauncher();
+  await toggleOverlayOnTab(activeTab.id);
+}
+
+async function refreshActiveContext(tabId) {
   try {
-    await browser.tabs.sendMessage(activeTab.id, { action: "toggle" });
+    const tab = await browser.tabs.get(tabId);
+    isActiveTabPrivileged = isPrivilegedUrl(tab.url);
+  } catch (err) {
+    console.warn("Quick TAB Launcher: tab context failed", err);
+  }
+  try {
+    lastWindowBounds = await browser.windows.getCurrent();
   } catch {
-    // Tab opened before install: no content script yet, inject and retry.
-    try {
-      await injectLauncher(activeTab.id);
-      await browser.tabs.sendMessage(activeTab.id, { action: "toggle" });
-    } catch (err) {
-      console.log("Quick TAB Launcher: pagina non supportata", err.message);
-    }
+    lastWindowBounds = null;
   }
 }
 
@@ -81,17 +116,11 @@ function announceShortcutUsed() {
     .catch(() => undefined);
 }
 
-browser.commands.onCommand.addListener(async (command) => {
+browser.commands.onCommand.addListener((command) => {
   if (command !== TOGGLE_COMMAND) return;
-  if (isActiveTabPrivileged) {
-    browser.browserAction.openPopup().catch((err) => {
-      console.log("Quick TAB Launcher: popup non aperto", err.message);
-    });
-    announceShortcutUsed();
-    return;
-  }
   announceShortcutUsed();
-  await toggleLauncher();
+  if (isActiveTabPrivileged) return openCenteredLauncher();
+  return toggleLauncher();
 });
 
 const WELCOME_PAGE = "welcome/welcome.html";
@@ -123,14 +152,13 @@ browser.browserAction.onClicked.addListener(async () => {
 });
 
 browser.tabs.onActivated.addListener((activeInfo) => {
-  updatePopupForTab(activeInfo.tabId);
+  return refreshActiveContext(activeInfo.tabId);
 });
 
-// The privileged-page flag follows the active tab of the focused window.
 browser.windows.onFocusChanged.addListener(async (windowId) => {
   if (windowId === browser.windows.WINDOW_ID_NONE) return;
   const [activeTab] = await browser.tabs.query({ active: true, windowId });
-  if (activeTab?.id) updatePopupForTab(activeTab.id);
+  if (activeTab?.id) refreshActiveContext(activeTab.id);
 });
 
 browser.tabs.onUpdated.addListener(async (tabId, changeInfo) => {
@@ -139,15 +167,13 @@ browser.tabs.onUpdated.addListener(async (tabId, changeInfo) => {
     active: true,
     currentWindow: true,
   });
-  if (activeTab?.id === tabId) {
-    updatePopupForTab(tabId);
-  }
+  if (activeTab?.id === tabId) refreshActiveContext(tabId);
 });
 
 browser.tabs
   .query({ active: true, currentWindow: true })
   .then(([activeTab]) => {
-    if (activeTab?.id) updatePopupForTab(activeTab.id);
+    if (activeTab?.id) refreshActiveContext(activeTab.id);
   });
 
 function logRouteFailure(action) {
@@ -258,5 +284,5 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
 });
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { isPrivilegedUrl, updatePopupForTab };
+  module.exports = { isPrivilegedUrl };
 }

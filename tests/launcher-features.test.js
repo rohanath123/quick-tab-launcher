@@ -8,6 +8,7 @@ const {
   buildFlatResults,
   groupTabsByDomain,
   parseTypedUrl,
+  queryDestination,
 } = require("../src/search-utils.js");
 
 const {
@@ -91,6 +92,7 @@ async function loadLauncher(browserMock) {
   globalThis.buildFlatResults = buildFlatResults;
   globalThis.groupTabsByDomain = groupTabsByDomain;
   globalThis.parseTypedUrl = parseTypedUrl;
+  globalThis.queryDestination = queryDestination;
   globalThis.fuzzyMatch = fuzzyMatch;
   globalThis.fuzzyScore = fuzzyScore;
   globalThis.highlightFuzzyMatch = highlightFuzzyMatch;
@@ -133,6 +135,7 @@ async function loadLauncher(browserMock) {
     require("../src/panel-controller.js"),
     require("../content/launcher-dom.js"),
     require("../content/duplicates-banner.js"),
+    require("../content/launcher-focus.js"),
     require("../src/render-utils.js"),
     require("../src/render-states.js"),
     require("../src/render-views.js"),
@@ -412,10 +415,11 @@ describe("launcher.js - recent tabs on empty state", () => {
     );
     expect(recentSection).toBeNull();
 
-    const tabSection = shadowRoot.querySelector(
-      '.qal-section[data-section="tabs"]',
+    const webSection = shadowRoot.querySelector(
+      '.qal-section[data-section="web"]',
     );
-    expect(tabSection).toBeTruthy();
+    expect(webSection).toBeTruthy();
+    expect(webSection.textContent).toContain("Cerca «search» sul web");
   });
 });
 
@@ -459,9 +463,10 @@ describe("launcher.js - grouped view toggle", () => {
   it("toggles grouped view with Alt+G", async () => {
     messageListener({ action: "toggle" });
     const input = shadowRoot.querySelector(".qal-input");
+    const toggle = shadowRoot.querySelector(".qal-group-toggle");
     await typeAndFlush(input, "g");
 
-    expect(shadowRoot.querySelector(".qal-domain-group")).toBeNull();
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
 
     input.dispatchEvent(
       new KeyboardEvent("keydown", {
@@ -471,10 +476,11 @@ describe("launcher.js - grouped view toggle", () => {
       }),
     );
 
-    expect(shadowRoot.querySelector(".qal-domain-group")).toBeTruthy();
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(shadowRoot.querySelector(".qal-domain-group")).toBeNull();
   });
 
-  it("shows domain headers in grouped view", async () => {
+  it("keeps Google as the first result in grouped view", async () => {
     messageListener({ action: "toggle" });
     const input = shadowRoot.querySelector(".qal-input");
     await typeAndFlush(input, "g");
@@ -487,27 +493,27 @@ describe("launcher.js - grouped view toggle", () => {
       }),
     );
 
-    const labels = shadowRoot.querySelectorAll(".qal-domain-label");
-    expect(labels.length).toBe(2);
-    const domainTexts = [...labels].map((l) => l.textContent);
-    expect(domainTexts).toContain("github.com");
-    expect(domainTexts).toContain("stackoverflow.com");
+    expect(shadowRoot.querySelectorAll(".qal-domain-label").length).toBe(0);
+    expect(shadowRoot.querySelector(".qal-results").textContent).toContain(
+      "Cerca «g» sul web",
+    );
   });
 
   it("toggles back to flat view with second Alt+G", async () => {
     messageListener({ action: "toggle" });
     const input = shadowRoot.querySelector(".qal-input");
+    const toggle = shadowRoot.querySelector(".qal-group-toggle");
     await typeAndFlush(input, "g");
 
     input.dispatchEvent(
       new KeyboardEvent("keydown", { key: "g", altKey: true, bubbles: true }),
     );
-    expect(shadowRoot.querySelector(".qal-domain-group")).toBeTruthy();
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
 
     input.dispatchEvent(
       new KeyboardEvent("keydown", { key: "g", altKey: true, bubbles: true }),
     );
-    expect(shadowRoot.querySelector(".qal-domain-group")).toBeNull();
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
   });
 });
 
@@ -708,18 +714,17 @@ describe("launcher.js - panel chrome", () => {
 });
 
 describe("launcher.js - grouped view opens the highlighted row", () => {
-  it("Enter on the second on-screen row opens that tab, not the second search hit", async () => {
+  it("Enter on the second on-screen row opens that bookmark, not Google", async () => {
     document.documentElement.innerHTML = "<head></head><body></body>";
     const browserMock = createBrowserMock();
     browserMock.runtime.sendMessage.mockImplementation((msg) => {
       if (msg.action === "search") {
         return Promise.resolve({
-          tabs: [
-            { id: 1, title: "GH a", url: "https://github.com/a" },
-            { id: 2, title: "SO", url: "https://stackoverflow.com/q" },
-            { id: 3, title: "GH b", url: "https://github.com/b" },
+          tabs: [],
+          bookmarks: [
+            { id: "bm-1", title: "GH b", url: "https://github.com/b" },
+            { id: "bm-2", title: "SO", url: "https://stackoverflow.com/q" },
           ],
-          bookmarks: [],
           history: [],
         });
       }
@@ -728,18 +733,20 @@ describe("launcher.js - grouped view opens the highlighted row", () => {
     const { shadowRoot, messageListener } = await loadLauncher(browserMock);
     messageListener({ action: "toggle" });
     const input = shadowRoot.querySelector(".qal-input");
-    input.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "g", altKey: true, code: "KeyG" }),
-    );
     await typeAndFlush(input, "x");
 
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
 
     const rows = shadowRoot.querySelectorAll(".qal-result-item");
+    expect(rows[0].dataset.type).toBe("web-search");
     expect(rows[1].querySelector(".qal-result-title").textContent).toBe("GH b");
     expect(browserMock.runtime.sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ action: "navigate", tabId: 3 }),
+      expect.objectContaining({
+        action: "navigate",
+        type: "bookmark",
+        url: "https://github.com/b",
+      }),
     );
     document.getElementById("qal-shadow-host")?.remove();
     delete globalThis.browser;

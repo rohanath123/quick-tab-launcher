@@ -6,6 +6,7 @@ const {
   formatUrl,
   groupTabsByDomain,
   parseTypedUrl,
+  queryDestination,
 } = require("../src/search-utils.js");
 
 globalThis.escapeHtml = escapeHtml;
@@ -13,6 +14,7 @@ globalThis.highlightMatch = highlightMatch;
 globalThis.formatUrl = formatUrl;
 globalThis.groupTabsByDomain = groupTabsByDomain;
 globalThis.parseTypedUrl = parseTypedUrl;
+globalThis.queryDestination = queryDestination;
 
 const { fuzzyMatch, highlightFuzzyMatch } = require("../src/fuzzy.js");
 
@@ -35,6 +37,7 @@ const {
   renderRecentTabs,
   renderGroupedResults,
   renderResults,
+  renderSearchView,
 } = require("../src/render-views.js");
 const { renderDuplicateBanner } = require("../content/duplicates-banner.js");
 
@@ -461,5 +464,26 @@ describe("renderResults with fuzzy highlighting", () => {
 
     const title = container.querySelector(".qal-result-title");
     expect(title.innerHTML).toContain('<mark class="qal-highlight">');
+  });
+
+  it("shows no-results when every source is empty", () => {
+    const container = document.createElement("div");
+    renderResults(container, { tabs: [], bookmarks: [], history: [] }, "q", -1);
+    expect(container.querySelector(".qal-empty-state")).toBeTruthy();
+  });
+});
+
+describe("renderSearchView fallback", () => {
+  it("shows no-results when the query is empty", () => {
+    const container = document.createElement("div");
+    renderSearchView(container, {
+      results: { tabs: [], bookmarks: [], history: [] },
+      commands: [],
+      query: "",
+      selectedIndex: -1,
+      grouped: false,
+      tips: { fulltextEnabled: true, historyDays: 7, webSearchEnabled: true },
+    });
+    expect(container.querySelector(".qal-empty-state")).toBeTruthy();
   });
 });

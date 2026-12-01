@@ -44,7 +44,7 @@ export function createBrowserMock(replies = {}) {
  */
 export async function loadLauncher(browserMock) {
   globalThis.browser = browserMock;
-  const scripts = scriptsFor("content");
+  const scripts = scriptsFor("overlay");
   const entry = scripts.at(-1);
   for (const path of scripts.slice(0, -1)) {
     Object.assign(globalThis, require(path));
@@ -68,6 +68,7 @@ export async function loadLauncher(browserMock) {
 }
 
 export function cleanupLauncher() {
+  document.getElementById("qal-shadow-host-modal")?.remove();
   document.getElementById("qal-shadow-host")?.remove();
   delete globalThis.browser;
 }

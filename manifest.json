@@ -49,34 +49,16 @@
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": [
-        "src/config-storage.js",
-        "src/search-utils.js",
-        "src/fuzzy.js",
-        "src/i18n.js",
-        "src/commands.js",
-        "src/icons.js",
-        "src/hints.js",
-        "src/render-utils.js",
-        "src/render-states.js",
-        "src/render-views.js",
-        "src/panel-extras.js",
-        "src/onboarding.js",
-        "src/panel-view.js",
-        "src/panel-actions.js",
-        "src/panel-controller.js",
-        "content/launcher-dom.js",
-        "content/duplicates-banner.js",
-        "content/launcher.js"
-      ],
+      "js": ["content/overlay-host.js"],
       "run_at": "document_end"
     }
   ],
+  "web_accessible_resources": ["content/overlay-frame.html"],
   "commands": {
     "toggle-launcher": {
       "suggested_key": {
-        "default": "Ctrl+Shift+Space",
-        "mac": "MacCtrl+Shift+Space"
+        "default": "Ctrl+T",
+        "mac": "Command+T"
       },
       "description": "__MSG_commandToggle__"
     }

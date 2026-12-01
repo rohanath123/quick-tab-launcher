@@ -1,4 +1,4 @@
-/* global browser, isPrivilegedUrl */
+/* global browser, isPrivilegedUrl, googleSearchUrl */
 
 async function handleNavigate(message, senderTabId) {
   try {
@@ -40,14 +40,13 @@ async function hasWebSearchPermission() {
  * @param {number|undefined} senderTabId - Tab the overlay is on; absent from the popup.
  * @returns {Promise<boolean>} Whether a search was started.
  */
-async function runWebSearch({ query, newTab }, senderTabId) {
-  if (!query?.trim() || !(await hasWebSearchPermission())) return false;
-  const target =
-    newTab || !senderTabId
-      ? { disposition: "NEW_TAB" }
-      : { tabId: senderTabId };
+async function runWebSearch({ query }, _senderTabId) {
+  if (!query?.trim()) return false;
   try {
-    await browser.search.query({ text: query, ...target });
+    await browser.tabs.create({
+      url: googleSearchUrl(query.trim()),
+      active: true,
+    });
     return true;
   } catch (err) {
     console.log("Quick TAB Launcher: ricerca web fallita", err.message);

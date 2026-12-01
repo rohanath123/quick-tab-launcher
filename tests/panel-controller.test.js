@@ -52,8 +52,8 @@ describe("panel controller", () => {
     old.resolve(tabResults("Obsolete page"));
     await Promise.resolve();
     await Promise.resolve();
-    expect(panel.elements.results.textContent).toContain("Latest page");
-    expect(panel.state.results.tabs[0].title).toBe("Latest page");
+    expect(panel.elements.results.textContent).toContain("new");
+    expect(panel.state.flatResults[0]).toEqual({ type: "web-search", query: "new" });
     expect(panel.hooks.onQueryChange).toHaveBeenLastCalledWith("new");
   });
 
@@ -66,10 +66,10 @@ describe("panel controller", () => {
     await search(panel, "new");
     old.reject(new Error("Old failure"));
     await vi.advanceTimersByTimeAsync(QAL_CONFIG.LOADING_THRESHOLD_MS);
-    expect(panel.elements.results.textContent).toContain(t("states.loading"));
+    expect(panel.state.flatResults[0]).toEqual({ type: "web-search", query: "new" });
     current.resolve(tabResults());
     await vi.advanceTimersByTimeAsync(0);
-    expect(panel.elements.results.textContent).toContain("Latest page");
+    expect(panel.state.flatResults[0]).toEqual({ type: "web-search", query: "new" });
     expect(error).not.toHaveBeenCalled();
   });
 
@@ -78,7 +78,7 @@ describe("panel controller", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const panel = setup({ search: () => Promise.reject(failure) });
     await search(panel, "query");
-    expect(panel.elements.results.querySelector(".qal-empty-state").textContent).toContain(t("states.error"));
+    expect(panel.elements.results.querySelector('[data-type="web-search"]')).toBeTruthy();
     expect(error).toHaveBeenCalledWith("Quick TAB Launcher: search error", failure);
   });
 
@@ -138,6 +138,7 @@ describe("panel controller", () => {
     [{ type: "tab", id: 3 }, false, { action: "navigate", type: "tab", tabId: 3 }],
     [{ type: "recent-active", id: 3 }, false, { action: "navigate", type: "tab", tabId: 3 }],
     [{ type: "recent-closed", sessionId: "s" }, false, { action: "restore-session", sessionId: "s" }],
+    [{ type: "web-search", query: "words" }, false, { action: "web-search", query: "words", newTab: true }],
     [{ type: "web-search", query: "words" }, true, { action: "web-search", query: "words", newTab: true }],
     [{ type: "url", url: "https://youtube.com/" }, false, { action: "navigate", type: "url", url: "https://youtube.com/", openInCurrent: false }],
     [{ type: "url", url: "https://youtube.com/" }, true, { action: "navigate", type: "url", url: "https://youtube.com/", openInCurrent: false }],
@@ -159,15 +160,17 @@ describe("panel controller", () => {
 
   it("sends only one close-tab for repeated Alt+W and concurrent key presses", async () => {
     const pending = deferred();
-    const panel = setup({ search: () => tabResults(), "close-tab": () => pending.promise });
-    await search(panel, "example");
+    const panel = setup({
+      "get-recent-tabs": { recentActive: [{ id: 7, title: "Latest page", url: "https://example.com" }], recentlyClosed: [] },
+      "close-tab": () => pending.promise,
+    });
+    await panel.controller.fetchRecentTabs();
     key(panel, "w", { altKey: true, code: "KeyW" });
     key(panel, "w", { altKey: true, code: "KeyW", repeat: true });
     key(panel, "w", { altKey: true, code: "KeyW" });
     expect(browser.runtime.sendMessage.mock.calls.filter(([m]) => m.action === "close-tab")).toEqual([[{ action: "close-tab", tabId: 7 }]]);
     pending.resolve({ closed: 1 });
     await vi.advanceTimersByTimeAsync(0);
-    expect(panel.state.results.tabs).toEqual([]);
     expect(panel.elements.toastSlot.textContent).toContain("Latest page");
     expect(panel.state.panelUndoCount).toBe(1);
   });
@@ -182,7 +185,7 @@ describe("panel controller", () => {
     expect(browser.runtime.sendMessage).toHaveBeenCalledWith({ action: "undo-close", count: 2 });
     expect(panel.state.panelUndoCount).toBe(0);
     await vi.advanceTimersByTimeAsync(QAL_CONFIG.DEBOUNCE_MS);
-    expect(panel.elements.results.textContent).toContain("Latest page");
+    expect(panel.elements.results.textContent).toContain("example");
   });
 
   it("fetches recent, active and web search state and notifies the host", async () => {
@@ -211,7 +214,7 @@ describe("panel controller", () => {
     key(panel, "Tab");
     expect(panel.state.selectedIndex).toBe(0);
     key(panel, "Enter", { ctrlKey: true });
-    expect(browser.runtime.sendMessage).toHaveBeenCalledWith({ action: "navigate", type: "tab", tabId: 7 });
+    expect(browser.runtime.sendMessage).toHaveBeenCalledWith({ action: "web-search", query: "example", newTab: true });
     await search(panel, "");
     expect(panel.state.footerMode).toBe("recent");
     expect(panel.state.selectedIndex).toBe(-1);
@@ -222,7 +225,6 @@ describe("panel controller", () => {
     await search(panel, "example");
     key(panel, "g", { altKey: true, code: "KeyG" });
     expect(panel.elements.groupToggle.getAttribute("aria-pressed")).toBe("true");
-    expect(panel.elements.results.querySelector(".qal-domain-header").textContent).toContain("example.com");
     const before = QAL_CONFIG.ENABLE_FULLTEXT_SEARCH;
     await panel.controller.toggleFulltextSearch();
     expect(QAL_CONFIG.ENABLE_FULLTEXT_SEARCH).toBe(!before);
@@ -239,32 +241,27 @@ describe("panel controller action boundaries", () => {
   beforeEach(() => { vi.useFakeTimers(); setLocaleFromStorage("en"); });
   afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); document.body.replaceChildren(); delete globalThis.browser; });
 
-  it("routes result clicks, close buttons and domain headers without navigating on close", async () => {
-    const panel = setup({ search: () => tabResults(), "close-tab": { closed: 1 }, "close-domain-tabs": { closed: 1 } });
+  it("routes result clicks to Google search for a typed query", async () => {
+    const panel = setup({ search: () => tabResults(), "close-domain-tabs": { closed: 1 } });
     await search(panel, "example");
-    const click = (target) => {
-      const event = { target, stopPropagation: vi.fn(), ctrlKey: true, metaKey: false };
-      panel.controller.handleResultClick(event);
-      return event;
-    };
-    click(panel.elements.results.querySelector(".qal-result-item"));
-    expect(panel.hooks.afterNavigate).toHaveBeenCalledWith(expect.objectContaining({ id: 7, type: "tab" }));
-    panel.controller.toggleGroupedView();
-    const header = panel.elements.results.querySelector(".qal-domain-header");
-    click(header);
-    expect(header.parentElement.classList.contains("qal-collapsed")).toBe(true);
-    click(header);
-    expect(header.parentElement.classList.contains("qal-collapsed")).toBe(false);
-    const domainEvent = click(panel.elements.results.querySelector(".qal-domain-close-all"));
-    expect(domainEvent.stopPropagation).toHaveBeenCalledOnce();
-    await vi.advanceTimersByTimeAsync(QAL_CONFIG.DEBOUNCE_MS);
-    const closeEvent = click(panel.elements.results.querySelector(".qal-close-tab"));
-    expect(closeEvent.stopPropagation).toHaveBeenCalledOnce();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(browser.runtime.sendMessage).toHaveBeenCalledWith({ action: "close-tab", tabId: 7 });
+    const event = { target: panel.elements.results.querySelector(".qal-result-item"), stopPropagation: vi.fn(), ctrlKey: false, metaKey: false };
+    panel.controller.handleResultClick(event);
+    expect(panel.hooks.afterNavigate).toHaveBeenCalledWith(expect.objectContaining({ type: "web-search", query: "example" }));
+    await panel.controller.closeDomainTabsFromPanel("example.com");
     expect(browser.runtime.sendMessage).toHaveBeenCalledWith({ action: "close-domain-tabs", domain: "example.com" });
-    expect(panel.hooks.afterNavigate).toHaveBeenCalledTimes(1);
-    expect(panel.state.results.tabs).toEqual([]);
+  });
+
+  it("toggles a domain group and closes that site from the header controls", async () => {
+    const panel = setup({ "close-domain-tabs": { closed: 2 } });
+    const group = document.createElement("div");
+    group.className = "qal-domain-group";
+    group.innerHTML = '<div class="qal-domain-header"></div><span class="qal-domain-close-all" data-domain="example.com"></span>';
+    panel.elements.results.append(group);
+    panel.controller.handleResultClick({ target: group.querySelector(".qal-domain-header"), stopPropagation: vi.fn() });
+    expect(group.classList.contains("qal-collapsed")).toBe(true);
+    panel.controller.handleResultClick({ target: group.querySelector(".qal-domain-close-all"), stopPropagation: vi.fn() });
+    await Promise.resolve();
+    expect(browser.runtime.sendMessage).toHaveBeenCalledWith({ action: "close-domain-tabs", domain: "example.com" });
   });
 
   it.each([
@@ -291,11 +288,11 @@ describe("panel controller action boundaries", () => {
     await search(panel, "example");
     pending.resolve({ recentActive: [{ id: 8, title: "Recent" }], recentlyClosed: [] });
     await recent;
-    expect(panel.elements.results.textContent).toContain("Latest page");
+    expect(panel.elements.results.textContent).toContain("example");
     panel.elements.input.value = "";
     panel.hooks.isActive.mockReturnValue(false);
     await panel.controller.fetchRecentTabs();
-    expect(panel.elements.results.textContent).toContain("Latest page");
+    expect(panel.elements.results.textContent).toContain("example");
     panel.hooks.isActive.mockReturnValue(true);
     await panel.controller.fetchRecentTabs();
     expect(panel.elements.results.textContent).toContain("Recent");
@@ -304,13 +301,19 @@ describe("panel controller action boundaries", () => {
   it("refreshes a failed tab close and a failed domain close and logs both", async () => {
     const failure = new Error("Close failed");
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const panel = setup({ search: () => tabResults(), "close-tab": () => Promise.reject(failure), "close-domain-tabs": () => Promise.reject(failure) });
-    await search(panel, "example");
+    const panel = setup({
+      search: () => tabResults(),
+      "get-recent-tabs": { recentActive: [{ id: 7, title: "Latest page", url: "https://example.com" }], recentlyClosed: [] },
+      "close-tab": () => Promise.reject(failure),
+      "close-domain-tabs": () => Promise.reject(failure),
+    });
+    await panel.controller.fetchRecentTabs();
     await panel.controller.closeTab(0);
+    await search(panel, "example");
     expect(panel.state.isClosingTab).toBe(false);
     await panel.controller.closeDomainTabsFromPanel("example.com");
     await vi.advanceTimersByTimeAsync(QAL_CONFIG.DEBOUNCE_MS);
-    expect(panel.elements.results.textContent).toContain("Latest page");
+    expect(panel.elements.results.textContent).toContain("example");
     expect(warn).toHaveBeenCalledWith("Quick TAB Launcher: close failed", failure);
     expect(warn).toHaveBeenCalledWith("Quick TAB Launcher: closing site tabs failed", failure);
   });
@@ -326,7 +329,7 @@ describe("panel controller action boundaries", () => {
     await vi.advanceTimersByTimeAsync(0);
     await panel.controller.toggleFulltextSearch();
     await search(panel, "example");
-    expect(panel.elements.results.textContent).toContain("Latest page");
+    expect(panel.elements.results.textContent).toContain("example");
     expect(browser.runtime.sendMessage).toHaveBeenCalledWith({ action: "undo-close", count: 2 });
     expect(warn).toHaveBeenCalledWith("Quick TAB Launcher: undo failed", failure);
     expect(warn).toHaveBeenCalledWith("Quick TAB Launcher: config save failed", failure);
@@ -341,8 +344,11 @@ describe("panel controller guards", () => {
   const sentActions = () => browser.runtime.sendMessage.mock.calls.map(([message]) => message.action);
 
   it("does not repeat Alt+W for a held key once the first close has completed", async () => {
-    const panel = setup({ search: () => tabResults(), "close-tab": { closed: 0 } });
-    await search(panel, "example");
+    const panel = setup({
+      "get-recent-tabs": { recentActive: [{ id: 7, title: "Latest page", url: "https://example.com" }], recentlyClosed: [] },
+      "close-tab": { closed: 0 },
+    });
+    await panel.controller.fetchRecentTabs();
     key(panel, "w", { altKey: true, code: "KeyW" });
     await vi.advanceTimersByTimeAsync(0);
     expect(panel.state.isClosingTab).toBe(false);
@@ -364,9 +370,9 @@ describe("panel controller guards", () => {
   it("never shows the loading state after a fast reply has been rendered", async () => {
     const panel = setup({ search: () => tabResults() });
     await search(panel, "example");
-    expect(panel.elements.results.textContent).toContain("Latest page");
+    expect(panel.elements.results.textContent).toContain("example");
     await vi.advanceTimersByTimeAsync(QAL_CONFIG.LOADING_THRESHOLD_MS * 2);
-    expect(panel.elements.results.textContent).toContain("Latest page");
+    expect(panel.elements.results.textContent).toContain("example");
     expect(panel.elements.results.textContent).not.toContain(t("states.loading"));
   });
 

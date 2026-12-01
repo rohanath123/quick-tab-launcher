@@ -6,7 +6,7 @@ import { scriptsFor, pageFor } from "./helpers/load-scripts.js";
 import { checkBindings } from "./helpers/script-contract.js";
 import { createBrowserMock } from "./helpers/load-launcher.js";
 
-const POINTS = ["background", "content", "popup", "options", "welcome"];
+const POINTS = ["background", "content", "overlay", "popup", "options", "welcome"];
 const event = () => ({ addListener: vi.fn() });
 
 function browserForLoad() {
@@ -14,8 +14,17 @@ function browserForLoad() {
   browser.commands = { getAll: vi.fn(async () => [{ name: "toggle-launcher", shortcut: "Ctrl+Shift+Space" }]), onCommand: event() };
   browser.runtime.onInstalled = event();
   browser.tabs = { query: vi.fn(async () => []), onActivated: event(), onUpdated: event() };
-  browser.windows = { onFocusChanged: event() };
-  browser.browserAction = { setTitle: vi.fn(async () => {}), onClicked: event() };
+  browser.windows = {
+    onFocusChanged: event(),
+    WINDOW_ID_NONE: -1,
+    getCurrent: vi.fn(async () => ({ left: 0, top: 0, width: 1280, height: 800 })),
+    create: vi.fn(async () => ({})),
+  };
+  browser.browserAction = {
+    setTitle: vi.fn(async () => {}),
+    setPopup: vi.fn(async () => {}),
+    onClicked: event(),
+  };
   browser.permissions = { contains: vi.fn(async () => false), onAdded: event(), onRemoved: event() };
   return browser;
 }
@@ -66,7 +75,9 @@ describe.each(POINTS)("%s loading contract", (point) => {
       }
       await loaded;
       await new Promise((resolve) => window.setTimeout(resolve, 0));
-      expect(window.eval('t("keys.space")')).toBe("Spazio");
+      if (point !== "content") {
+        expect(window.eval('t("keys.space")')).toBe("Spazio");
+      }
       if (point === "options") {
         expect(window.document.querySelector("#qal-max-tab-results").value).toBe("5");
       } else if (point === "popup") {
@@ -106,10 +117,10 @@ describe("loading contract diagnostics", () => {
     }
   });
 
-  it("loads the shared panel view from the content manifest before the launcher", () => {
-    const dom = loadWindow("content");
+  it("loads the shared panel view from the overlay page before the launcher", () => {
+    const dom = loadWindow("overlay");
     try {
-      for (const { file, source } of sourcesFor("content").slice(0, -1)) {
+      for (const { file, source } of sourcesFor("overlay").slice(0, -1)) {
         vm.runInContext(source, dom.getInternalVMContext(), { filename: file });
       }
       const state = dom.window.eval("createPanelState()");
@@ -154,7 +165,7 @@ describe("loading contract diagnostics", () => {
   });
 });
 
-describe.each(["content", "popup"])("%s panel controller loading", (point) => {
+describe.each(["overlay", "popup"])("%s panel controller loading", (point) => {
   it("routes navigation through the controller loaded before its host", () => {
     const dom = loadWindow(point);
     try {
@@ -176,9 +187,9 @@ describe.each(["content", "popup"])("%s panel controller loading", (point) => {
 
 describe("launcher DOM loading", () => {
   it("builds an overlay using the DOM module loaded before the launcher", () => {
-    const dom = loadWindow("content");
+    const dom = loadWindow("overlay");
     try {
-      for (const { file, source } of sourcesFor("content").slice(0, -1)) {
+      for (const { file, source } of sourcesFor("overlay").slice(0, -1)) {
         vm.runInContext(source, dom.getInternalVMContext(), { filename: file });
       }
       const root = dom.window.document.createElement("div").attachShadow({ mode: "closed" });
@@ -195,9 +206,9 @@ describe("launcher DOM loading", () => {
 
 describe("duplicates banner loading", () => {
   it("loads the banner controller before the launcher and renders through its dependencies", async () => {
-    const dom = loadWindow("content");
+    const dom = loadWindow("overlay");
     try {
-      for (const { file, source } of sourcesFor("content").slice(0, -1)) {
+      for (const { file, source } of sourcesFor("overlay").slice(0, -1)) {
         vm.runInContext(source, dom.getInternalVMContext(), { filename: file });
       }
       dom.window.browser.runtime.sendMessage.mockResolvedValue({ count: 2 });

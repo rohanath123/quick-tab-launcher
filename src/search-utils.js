@@ -58,6 +58,24 @@ function parseTypedUrl(query) {
   }
 }
 
+function googleSearchUrl(query) {
+  return "https://www.google.com/search?q=" + encodeURIComponent(query);
+}
+
+/**
+ * What Enter should do for a typed query: open the URL, or search Google.
+ *
+ * @param {string} query - Raw launcher input.
+ * @returns {{type: "url", url: string}|{type: "web-search", query: string}|null}
+ */
+function queryDestination(query) {
+  const text = (query || "").trim();
+  if (!text) return null;
+  const url = parseTypedUrl(text);
+  if (url) return { type: "url", url };
+  return { type: "web-search", query: text };
+}
+
 function extractDomain(url) {
   if (!url) return "";
   try {
@@ -185,6 +203,8 @@ if (typeof module !== "undefined" && module.exports) {
     QAL_CONFIG,
     isPrivilegedUrl,
     parseTypedUrl,
+    googleSearchUrl,
+    queryDestination,
     extractDomain,
     escapeHtml,
     escapeRegExp,

@@ -92,38 +92,26 @@ describe("popup - same tools as the overlay (N3)", () => {
         }
       });
       await type(input, "gh");
-      expect(document.querySelector(".qal-results").textContent).toContain("GH a");
+      expect(document.querySelector(".qal-results").textContent).toContain("Cerca «gh» sul web");
       press(input, "Enter");
-      expect(sent(browserMock)).toContainEqual({ action: "navigate", type: "tab", tabId: 1 });
+      expect(sent(browserMock)).toContainEqual({ action: "web-search", query: "gh", newTab: true });
       expect(warn).toHaveBeenCalledWith(`Quick TAB Launcher popup: ${warning}`, error);
     } finally {
       warn.mockRestore();
     }
   });
 
-  it("closes a domain from grouped results, refreshes and offers undo", async () => {
-    let domainClosed = false;
-    const { browserMock, input } = await openRegressionPopup({
-      search: () => ({
-        ...SEARCH_TABS(),
-        tabs: domainClosed ? [SEARCH_TABS().tabs[1]] : SEARCH_TABS().tabs,
-      }),
-      "close-domain-tabs": () => { domainClosed = true; return { closed: 2 }; },
-    });
+  it("Alt+G groups by site without replacing the Google default", async () => {
+    const { input } = await openRegressionPopup();
     press(input, "g", { code: "KeyG", altKey: true });
     await type(input, "x");
-    document.querySelector('.qal-domain-close-all[data-domain="github.com"]').click();
-    await settle(globalThis.QAL_CONFIG.DEBOUNCE_MS + 60);
-    expect(sent(browserMock)).toContainEqual({
-      action: "close-domain-tabs", domain: "github.com",
-    });
-    expect(document.querySelector(".qal-toast-slot").textContent).toContain("2 schede di github.com chiuse");
-    expect(document.querySelector(".qal-results").textContent).toContain("SO");
-    expect(document.querySelector(".qal-results").textContent).not.toContain("GH a");
-    expect(browserMock.runtime.sendMessage.mock.calls.filter(([m]) => m.action === "search")).toHaveLength(2);
-    document.querySelector('[data-qal-action="undo"]').click();
-    await settle();
-    expect(sent(browserMock)).toContainEqual({ action: "undo-close", count: 2 });
+    expect(
+      document.querySelector(".qal-group-toggle").getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(document.querySelector(".qal-results").textContent).toContain(
+      "Cerca «x» sul web",
+    );
+    expect(document.querySelector(".qal-domain-group")).toBeNull();
   });
 
   it("does not confirm a command after selection changes during preview", async () => {
@@ -158,10 +146,10 @@ describe("popup - same tools as the overlay (N3)", () => {
     await type(input, "so");
     resolveNewer({ tabs: [SEARCH_TABS().tabs[1]], bookmarks: [], history: [] });
     await settle();
-    expect(document.querySelector(".qal-results").textContent).toContain("SO");
+    expect(document.querySelector(".qal-results").textContent).toContain("Cerca «so» sul web");
     resolveOlder({ tabs: [SEARCH_TABS().tabs[0]], bookmarks: [], history: [] });
     await settle();
-    expect(document.querySelector(".qal-results").textContent).toContain("SO");
+    expect(document.querySelector(".qal-results").textContent).toContain("Cerca «so» sul web");
     expect(document.querySelector(".qal-results").textContent).not.toContain("GH a");
   });
 
@@ -175,7 +163,7 @@ describe("popup - same tools as the overlay (N3)", () => {
     );
   });
 
-  it("Alt+G groups results by site and Enter opens the highlighted row", async () => {
+  it("Alt+G groups results by site and Enter googles the query", async () => {
     const { browserMock, input } = await openPopup({ search: SEARCH_TABS });
     press(input, "g", { code: "KeyG", altKey: true });
     await type(input, "x");
@@ -183,11 +171,10 @@ describe("popup - same tools as the overlay (N3)", () => {
       document.querySelector(".qal-group-toggle").getAttribute("aria-pressed"),
     ).toBe("true");
 
-    press(input, "ArrowDown");
     press(input, "Enter");
 
     expect(sent(browserMock)).toContainEqual(
-      expect.objectContaining({ action: "navigate", tabId: 3 }),
+      expect.objectContaining({ action: "web-search", query: "x", newTab: true }),
     );
   });
 
@@ -202,12 +189,13 @@ describe("popup - same tools as the overlay (N3)", () => {
     globalThis.QAL_CONFIG.ENABLE_FULLTEXT_SEARCH = before;
   });
 
-  it("an empty search suggests what to try", async () => {
+  it("an empty search offers Google", async () => {
     const { input } = await openPopup();
     await type(input, "fattura iva");
-    expect(document.querySelector(".qal-tips").textContent).toContain(
-      "meno parole",
+    expect(document.querySelector(".qal-results").textContent).toContain(
+      "Cerca «fattura iva» sul web",
     );
+    expect(document.querySelector(".qal-tips")).toBeNull();
   });
 
   it("finds actions without the > prefix", async () => {
@@ -221,10 +209,12 @@ describe("popup - same tools as the overlay (N3)", () => {
 
   it("Alt+W closes the selected tab and offers undo", async () => {
     const { browserMock, input } = await openPopup({
-      search: SEARCH_TABS,
+      "get-recent-tabs": {
+        recentActive: [{ id: 1, title: "GH a", url: "https://github.com/a" }],
+        recentlyClosed: [],
+      },
       "close-tab": { closed: 1 },
     });
-    await type(input, "x");
     press(input, "w", { code: "KeyW", altKey: true });
     await settle();
     expect(sent(browserMock)).toContainEqual({ action: "close-tab", tabId: 1 });

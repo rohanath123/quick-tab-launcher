@@ -236,6 +236,30 @@ describe("renderNoResults", () => {
     const text = container.querySelector(".qal-empty-state").innerHTML;
     expect(text).not.toContain("<script>");
   });
+
+  it("suggests shorter queries, text search, history range and web search settings", () => {
+    const container = document.createElement("div");
+    renderNoResults(container, "q", {
+      fulltextEnabled: false,
+      historyDays: 30,
+      webSearchEnabled: false,
+    });
+    const tips = container.querySelector(".qal-tips");
+    expect(tips).not.toBeNull();
+    expect(tips.querySelector('[data-qal-action="enable-fulltext"]')).not.toBeNull();
+    expect(tips.querySelector('[data-qal-action="open-options"]')).not.toBeNull();
+  });
+
+  it("omits the text-search and web-search tips when those are already on", () => {
+    const container = document.createElement("div");
+    renderNoResults(container, "q", {
+      fulltextEnabled: true,
+      historyDays: 7,
+      webSearchEnabled: true,
+    });
+    expect(container.querySelector('[data-qal-action="enable-fulltext"]')).toBeNull();
+    expect(container.querySelector(".qal-tips").textContent).toContain("7");
+  });
 });
 
 // ---------------------------------------------------------------------------

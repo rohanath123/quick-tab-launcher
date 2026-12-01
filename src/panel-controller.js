@@ -1,4 +1,4 @@
-/* global createPanelView, createPanelActions, isCommandMode, browser, QAL_CONFIG, renderEmpty, renderLoading, renderError, renderCommandResults, renderRecentTabs, updateSelection, filterCommands, matchCommandsForSearch, loadUserConfig, saveUserConfig, t */
+/* global createPanelView, createPanelActions, isCommandMode, browser, QAL_CONFIG, renderEmpty, renderCommandResults, renderRecentTabs, updateSelection, filterCommands, matchCommandsForSearch, loadUserConfig, saveUserConfig, t */
 
 /**
  * Host contract: every hook is required, the controller has no defaults.
@@ -49,7 +49,16 @@ function panelHandleInput(context) {
     return;
   }
   view.setFooterMode("search");
+  panelShowQueryDestination(context, query);
   panelScheduleSearch(context, query, seq);
+}
+
+function panelShowQueryDestination({ state, view }, query) {
+  state.results = { tabs: [], bookmarks: [], history: [] };
+  state.searchCommands = [];
+  view.rebuildFlatResults();
+  state.selectedIndex = state.flatResults.length > 0 ? 0 : -1;
+  view.renderCurrentView(query);
 }
 
 function panelCancelPendingSearch({ state }) {
@@ -59,17 +68,14 @@ function panelCancelPendingSearch({ state }) {
 }
 
 function panelScheduleSearch(context, query, seq) {
-  const { state, elements } = context;
-  state.loadingTimeout = setTimeout(() => {
-    renderLoading(elements.results);
-  }, QAL_CONFIG.LOADING_THRESHOLD_MS);
+  const { state } = context;
   state.searchTimeout = setTimeout(
     () => panelSearch(context, query, seq), QAL_CONFIG.DEBOUNCE_MS,
   );
 }
 
 async function panelSearch(context, query, seq) {
-  const { state, elements, hooks, logPrefix } = context;
+  const { state, hooks, logPrefix } = context;
   try {
     const results = await browser.runtime.sendMessage({ action: "search", query });
     if (seq !== state.searchSeq || !hooks.isActive()) return;
@@ -79,12 +85,15 @@ async function panelSearch(context, query, seq) {
     if (seq !== state.searchSeq || !hooks.isActive()) return;
     clearTimeout(state.loadingTimeout);
     console.error(`${logPrefix}: search error`, err);
-    renderError(elements.results);
   }
 }
 
 function panelApplySearchReply({ state, view }, query, results) {
-  state.results = results;
+  state.results = {
+    tabs: [],
+    bookmarks: results?.bookmarks || [],
+    history: results?.history || [],
+  };
   state.searchCommands = matchCommandsForSearch(query, state.activeTabState);
   view.rebuildFlatResults();
   state.selectedIndex = state.flatResults.length > 0 ? 0 : -1;

@@ -19,11 +19,11 @@ function setup() {
 }
 
 function showTabs(panel, ids = [1, 2]) {
-  panel.elements.input.value = "example";
+  panel.elements.input.value = "";
   panel.state.results.tabs = ids.map((id) => ({ id, title: `Page ${id}`, url: `https://example.com/${id}` }));
   panel.view.rebuildFlatResults();
   panel.state.selectedIndex = 0;
-  panel.view.renderCurrentView("example");
+  panel.view.renderCurrentView("");
 }
 
 describe("panel view", () => {
@@ -100,7 +100,7 @@ describe("panel view", () => {
     };
     panel.state.searchCommands = [{ id: "mute-tab", label: "Mute", description: "Mute tab" }];
     panel.view.rebuildFlatResults();
-    panel.view.renderCurrentView("tab");
+    panel.view.renderCurrentView("");
     expect(panel.state.flatResults.map((item) => item.id)).toEqual([1, 3, 2, "b", "h", "mute-tab"]);
     expect([...panel.elements.results.querySelectorAll(".qal-result-item")].map((item) => item.dataset.id)).toEqual(["1", "3", "2", "b", "h", "mute-tab"]);
   });
@@ -134,12 +134,12 @@ describe("panel view", () => {
     expect(panel.state.flatResults[0].type).toBe("url");
   });
 
-  it("keeps matching tabs instead of injecting a typed URL", () => {
+  it("puts a typed URL ahead of any leftover local results", () => {
     const panel = setup();
     panel.elements.input.value = "youtube.com";
     panel.state.results.tabs = [{ id: 1, title: "YouTube", url: "https://youtube.com/feed" }];
     panel.view.rebuildFlatResults();
-    expect(panel.state.flatResults.map((item) => item.type)).toEqual(["tab"]);
+    expect(panel.state.flatResults.map((item) => item.type)).toEqual(["url", "tab"]);
   });
 
   it("removes a tab and updates section count, indexes and selection", () => {
@@ -165,14 +165,16 @@ describe("panel view", () => {
     expect(panel.state.flatResults.map((item) => item.id)).toEqual(["mute-tab"]);
   });
 
-  it.each([false, true])("re-renders after the last tab closes with web search %s", (webSearchEnabled) => {
+  it("re-renders a Google search after the last tab closes", () => {
     const panel = setup();
-    panel.state.webSearchEnabled = webSearchEnabled;
-    showTabs(panel, [1]);
-    panel.view.removeResultItem(panel.elements.results.querySelector(".qal-result-item"), 1);
-    expect(panel.state.selectedIndex).toBe(webSearchEnabled ? 0 : -1);
-    expect(panel.elements.results.querySelectorAll(".qal-result-item").length).toBe(webSearchEnabled ? 1 : 0);
-    expect(panel.elements.results.querySelector(webSearchEnabled ? '[data-type="web-search"]' : ".qal-empty-state").textContent).toContain("example");
+    panel.elements.input.value = "unknown";
+    panel.state.results.tabs = [{ id: 1, title: "Page 1", url: "https://example.com/1" }];
+    panel.view.rebuildFlatResults();
+    panel.state.selectedIndex = 1;
+    panel.view.renderCurrentView("unknown");
+    panel.view.removeResultItem(panel.elements.results.querySelector('[data-type="tabs"]'), 1);
+    expect(panel.state.flatResults).toEqual([{ type: "web-search", query: "unknown" }]);
+    expect(panel.elements.results.querySelector('[data-type="web-search"]').getAttribute("aria-selected")).toBe("true");
   });
 
   it("re-renders a typed URL after the last tab closes", () => {
@@ -182,7 +184,7 @@ describe("panel view", () => {
     panel.view.rebuildFlatResults();
     panel.state.selectedIndex = 0;
     panel.view.renderCurrentView("site.com");
-    panel.view.removeResultItem(panel.elements.results.querySelector(".qal-result-item"), 1);
+    panel.view.removeResultItem(panel.elements.results.querySelector('[data-type="tabs"]'), 1);
     expect(panel.state.flatResults).toEqual([{ type: "url", url: "https://site.com/" }]);
     expect(panel.elements.results.querySelector('[data-type="url"]').getAttribute("aria-selected")).toBe("true");
   });

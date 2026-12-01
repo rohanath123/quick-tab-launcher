@@ -7,7 +7,7 @@ import { createBrowserMock } from "./helpers/load-launcher.js";
 
 const pause = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 
-describe.each(["content", "popup"])("%s search rejection ordering", (host) => {
+describe.each(["overlay", "popup"])("%s search rejection ordering", (host) => {
   it("keeps newer results when an older search rejects", async () => {
     let rejectOld;
     const errors = vi.fn();
@@ -32,7 +32,7 @@ describe.each(["content", "popup"])("%s search rejection ordering", (host) => {
       await loaded;
       await pause();
       let root = window.document;
-      if (host === "content") {
+      if (host === "overlay") {
         // Capture the closed root through the test-only shadow attachment boundary.
         window.browser.runtime.onMessage.addListener.mock.calls[0][0]({ action: "toggle" });
         root = window.document.getElementById("qal-shadow-host").testRoot;
@@ -46,10 +46,10 @@ describe.each(["content", "popup"])("%s search rejection ordering", (host) => {
       input.value = "new";
       input.dispatchEvent(new window.Event("input"));
       await pause(wait);
-      expect(root.querySelector(".qal-results").textContent).toContain("Newest page");
+      expect(root.querySelector(".qal-results").textContent).toContain("Cerca «new» sul web");
       rejectOld(new Error("Old request failed"));
       await pause();
-      expect(root.querySelector(".qal-results").textContent).toContain("Newest page");
+      expect(root.querySelector(".qal-results").textContent).toContain("Cerca «new» sul web");
       expect(errors).not.toHaveBeenCalled();
     } finally { window.close(); }
   });

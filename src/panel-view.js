@@ -1,4 +1,4 @@
-/* global buildFlatResults, parseTypedUrl, renderSearchView, updateSelection, reindexItems, renderFooterHints, isMacPlatform, QAL_CONFIG, buildToast */
+/* global buildFlatResults, queryDestination, renderSearchView, updateSelection, reindexItems, renderFooterHints, isMacPlatform, QAL_CONFIG, buildToast */
 
 const PANEL_TOAST_MS = 8000;
 
@@ -96,14 +96,12 @@ function panelClearPendingConfirm(context) {
 function panelRebuildFlatResults(context) {
   const { state, elements } = context;
   const query = elements.input.value.trim();
+  const destination = queryDestination(query);
   state.flatResults = [
+    ...(destination ? [destination] : []),
     ...buildFlatResults(state.results, { grouped: state.isGroupedView }),
     ...state.searchCommands.map((cmd) => ({ ...cmd, type: "command" })),
   ];
-  if (state.flatResults.length > 0 || !query) return;
-  const url = parseTypedUrl(query);
-  if (url) state.flatResults = [{ type: "url", url }];
-  else if (state.webSearchEnabled) state.flatResults = [{ type: "web-search", query }];
 }
 
 function panelRenderCurrentView(context, query) {

@@ -1,4 +1,4 @@
-/* global createElement, appendIcon, createEnterHint, createSection, createResultItem, setResultsRole, updateSelection, renderEmpty, renderNoResults, groupTabsByDomain, escapeHtml, highlightFuzzyMatch, t, parseTypedUrl, formatUrl */
+/* global createElement, appendIcon, createEnterHint, createSection, createResultItem, setResultsRole, updateSelection, renderEmpty, renderNoResults, groupTabsByDomain, escapeHtml, highlightFuzzyMatch, t, queryDestination, formatUrl */
 const SECTION_KEYS = ["tabs", "bookmarks", "history"];
 
 function renderResults(container, results, query, selectedIndex) {
@@ -47,8 +47,8 @@ function createDomainGroup(group) {
   return domainGroup;
 }
 
-function appendGroupedTabs(container, tabs, query) {
-  let globalIndex = 0;
+function appendGroupedTabs(container, tabs, query, startIndex) {
+  let globalIndex = startIndex || 0;
   if (tabs.length === 0) return globalIndex;
   const groups = groupTabsByDomain(tabs);
   const section = createSection("tabs", tabs.length);
@@ -184,41 +184,76 @@ function renderSingleOption(container, itemEl, selectedIndex) {
 }
 
 function renderFallbackSearch(container, query, selectedIndex, tips) {
-  const url = parseTypedUrl(query);
-  if (url) {
-    renderSingleOption(container, createUrlItem(url, 0), selectedIndex);
+  const destination = queryDestination(query);
+  if (destination?.type === "url") {
+    renderSingleOption(container, createUrlItem(destination.url, 0), selectedIndex);
     return;
   }
-  if (tips?.webSearchEnabled) {
-    renderSingleOption(container, createWebSearchItem(query.trim(), 0), selectedIndex);
+  if (destination?.type === "web-search") {
+    renderSingleOption(
+      container,
+      createWebSearchItem(destination.query, 0),
+      selectedIndex,
+    );
     return;
   }
   renderNoResults(container, query, tips);
 }
 
+function appendDestination(container, query) {
+  const destination = queryDestination(query);
+  if (!destination) return 0;
+  const item =
+    destination.type === "url"
+      ? createUrlItem(destination.url, 0)
+      : createWebSearchItem(destination.query, 0);
+  const section = createSection("web", 1);
+  section.appendChild(item);
+  container.appendChild(section);
+  return 1;
+}
+
+function appendResultSection(container, section) {
+  if (section.items.length === 0) return section.startIndex;
+  const el = createSection(section.key, section.items.length);
+  section.items.forEach((item, i) => {
+    el.appendChild(createResultItem(item, section.key, section.query, section.startIndex + i));
+  });
+  container.appendChild(el);
+  return section.startIndex + section.items.length;
+}
+
 /**
- * Search view shared by the overlay and the popup: results (flat or by site),
- * then matching actions, or the empty state with tips when nothing matches.
+ * Search view shared by the overlay and the popup: URL or Google first, then
+ * bookmarks, history and matching actions. Open tabs are not listed.
  *
  * @param {HTMLElement} container - Results container.
  * @param {object} view - { results, commands, query, selectedIndex, grouped, tips }.
  */
 function renderSearchView(container, view) {
-  const { results, commands, query, selectedIndex, grouped, tips } = view;
+  const { results, commands, query, selectedIndex, tips } = view;
   const total =
     results.tabs.length + results.bookmarks.length + results.history.length;
   if (total === 0 && commands.length === 0) {
     renderFallbackSearch(container, query, selectedIndex, tips);
     return;
   }
-  const render = grouped ? renderGroupedResults : renderResults;
-  if (total > 0) render(container, results, query, selectedIndex);
-  else container.textContent = "";
+  container.innerHTML = "";
   setResultsRole(container, "listbox");
-  if (commands.length > 0) {
-    appendCommandSection(container, commands, total);
-    updateSelection(container, selectedIndex);
-  }
+  let index = appendDestination(container, query);
+  index = view.grouped
+    ? appendGroupedTabs(container, results.tabs, query, index)
+    : appendResultSection(container, {
+      items: results.tabs, key: "tabs", query, startIndex: index,
+    });
+  index = appendResultSection(container, {
+    items: results.bookmarks, key: "bookmarks", query, startIndex: index,
+  });
+  index = appendResultSection(container, {
+    items: results.history, key: "history", query, startIndex: index,
+  });
+  if (commands.length > 0) appendCommandSection(container, commands, index);
+  updateSelection(container, selectedIndex);
 }
 
 function renderCommandResults(container, commands, query, selectedIndex) {

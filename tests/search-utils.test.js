@@ -10,6 +10,8 @@ const {
   normalizeUrl,
   buildFlatResults,
   parseTypedUrl,
+  googleSearchUrl,
+  queryDestination,
 } = require("../src/search-utils.js");
 
 describe("QAL_CONFIG", () => {
@@ -341,6 +343,30 @@ describe("parseTypedUrl", () => {
     undefined,
   ])("rejects %j", (query) => {
     expect(parseTypedUrl(query)).toBe("");
+  });
+});
+
+describe("queryDestination", () => {
+  it("opens a typed URL", () => {
+    expect(queryDestination("youtube.com")).toEqual({
+      type: "url",
+      url: "https://youtube.com/",
+    });
+  });
+
+  it("searches Google when the query is not a URL", () => {
+    expect(queryDestination("  fattura iva  ")).toEqual({
+      type: "web-search",
+      query: "fattura iva",
+    });
+    expect(googleSearchUrl("fattura iva")).toBe(
+      "https://www.google.com/search?q=fattura%20iva",
+    );
+  });
+
+  it("returns null for an empty query", () => {
+    expect(queryDestination("")).toBeNull();
+    expect(queryDestination("   ")).toBeNull();
   });
 });
 

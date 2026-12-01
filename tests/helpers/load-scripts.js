@@ -7,6 +7,7 @@ const PAGES = {
   popup: "popup/popup.html",
   options: "options/options.html",
   welcome: "welcome/welcome.html",
+  overlay: "content/overlay-frame.html",
 };
 
 export function pageFor(point) {

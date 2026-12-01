@@ -38,6 +38,15 @@ describe("manifest localization (L1)", () => {
   }
 });
 
+describe("launcher shortcut", () => {
+  it("suggests the new-tab keys so Cmd+T / Ctrl+T open the launcher", () => {
+    expect(manifest.commands["toggle-launcher"].suggested_key).toEqual({
+      default: "Ctrl+T",
+      mac: "Command+T",
+    });
+  });
+});
+
 describe("web search permission (R9)", () => {
   it("is optional, so updating users are not asked for it", () => {
     expect(manifest.optional_permissions).toContain("search");

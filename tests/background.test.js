@@ -13,7 +13,7 @@ describe("background.js - command listener", () => {
   });
 
   it("sends toggle message to active tab on toggle-launcher command", async () => {
-    const activeTab = { id: 42 };
+    const activeTab = { id: 42, url: "https://example.com" };
     browserMock.tabs.query.mockResolvedValue([activeTab]);
 
     await commandListener("toggle-launcher");
@@ -33,7 +33,7 @@ describe("background.js - command listener", () => {
   });
 
   it("handles sendMessage failure gracefully on unsupported pages", async () => {
-    browserMock.tabs.query.mockResolvedValue([{ id: 10 }]);
+    browserMock.tabs.query.mockResolvedValue([{ id: 10, url: "https://example.com" }]);
     browserMock.tabs.sendMessage.mockRejectedValue(
       new Error("Could not establish connection"),
     );
@@ -52,7 +52,7 @@ describe("background.js - browserAction click", () => {
   });
 
   it("sends toggle message to active tab on icon click", async () => {
-    const activeTab = { id: 7 };
+    const activeTab = { id: 7, url: "https://example.com" };
     browserMock.tabs.query.mockResolvedValue([activeTab]);
 
     await browserActionListener();
@@ -67,7 +67,7 @@ describe("background.js - browserAction click", () => {
   });
 
   it("handles click failure gracefully on unsupported pages", async () => {
-    browserMock.tabs.query.mockResolvedValue([{ id: 5 }]);
+    browserMock.tabs.query.mockResolvedValue([{ id: 5, url: "https://example.com" }]);
     browserMock.tabs.sendMessage.mockRejectedValue(
       new Error("Could not establish connection"),
     );
@@ -130,74 +130,11 @@ describe("background.js - isPrivilegedUrl", () => {
   });
 });
 
-describe("background.js - updatePopupForTab", () => {
-  let browserMock;
-
-  beforeEach(() => {
-    browserMock = createBrowserMock();
+describe("background.js - toolbar popup", () => {
+  it("clears the toolbar popup so clicks use the overlay", () => {
+    const browserMock = createBrowserMock();
     loadBackground(browserMock);
-  });
-
-  it("sets popup to popup.html for privileged tab", async () => {
-    browserMock.tabs.get.mockResolvedValue({ url: "about:config" });
-    await globalThis.updatePopupForTab(1);
-    expect(browserMock.browserAction.setPopup).toHaveBeenCalledWith({
-      popup: "popup/popup.html",
-    });
-  });
-
-  it("sets popup to empty string for normal tab", async () => {
-    browserMock.tabs.get.mockResolvedValue({ url: "https://example.com" });
-    await globalThis.updatePopupForTab(42);
-    expect(browserMock.browserAction.setPopup).toHaveBeenCalledWith({
-      popup: "",
-    });
-  });
-
-  it("does not throw when tab does not exist", async () => {
-    browserMock.tabs.get.mockRejectedValue(new Error("No such tab"));
-    await expect(globalThis.updatePopupForTab(999)).resolves.toBeUndefined();
-  });
-});
-
-describe("background.js - updatePopupForTab error path", () => {
-  let browserMock;
-
-  beforeEach(() => {
-    browserMock = createBrowserMock();
-    loadBackground(browserMock);
-  });
-
-  it("does not crash when tabs.get rejects (tab already closed)", async () => {
-    browserMock.tabs.get.mockRejectedValue(new Error("No such tab"));
-    await expect(globalThis.updatePopupForTab(999)).resolves.toBeUndefined();
-  });
-});
-
-describe("background.js - onUpdated for non-active tab", () => {
-  let browserMock;
-  let tabUpdatedListener;
-
-  beforeEach(() => {
-    browserMock = createBrowserMock();
-    ({ tabUpdatedListener } = loadBackground(browserMock));
-  });
-
-  it("does not call setPopup when updated tab is not the active tab", async () => {
-    browserMock.tabs.query.mockResolvedValue([{ id: 1 }]);
-
-    await tabUpdatedListener(99, { url: "https://changed.com" });
-
-    expect(browserMock.browserAction.setPopup).not.toHaveBeenCalled();
-  });
-
-  it("calls setPopup when updated tab is the active tab", async () => {
-    browserMock.tabs.query.mockResolvedValue([{ id: 42 }]);
-    browserMock.tabs.get.mockResolvedValue({ url: "https://active.com" });
-
-    await tabUpdatedListener(42, { url: "https://active.com" });
-
-    expect(browserMock.browserAction.setPopup).toHaveBeenCalled();
+    expect(browserMock.browserAction.setPopup).toHaveBeenCalledWith({ popup: "" });
   });
 });
 
@@ -244,36 +181,6 @@ describe("background.js - storage.onChanged listener", () => {
   });
 });
 
-describe("background.js - tabs.onActivated callback", () => {
-  let browserMock;
-  let tabActivatedListener;
-
-  beforeEach(() => {
-    browserMock = createBrowserMock();
-    ({ tabActivatedListener } = loadBackground(browserMock));
-    browserMock.browserAction.setPopup.mockClear();
-  });
-
-  afterEach(() => {
-    delete globalThis.browser;
-  });
-
-  it("calls updatePopupForTab on tab activation", async () => {
-    browserMock.tabs.get.mockResolvedValueOnce({
-      url: "https://normal.com",
-      windowId: 1,
-    });
-
-    tabActivatedListener({ tabId: 42 });
-    await new Promise((r) => setTimeout(r, 0));
-
-    expect(browserMock.tabs.get).toHaveBeenCalledWith(42);
-    expect(browserMock.browserAction.setPopup).toHaveBeenCalledWith({
-      popup: "",
-    });
-  });
-});
-
 describe("background.js - shortcut on pages without the overlay (N1)", () => {
   let browserMock;
   let commandListener;
@@ -284,37 +191,88 @@ describe("background.js - shortcut on pages without the overlay (N1)", () => {
     ({ commandListener, tabActivatedListener } = loadBackground(browserMock));
   });
 
-  it("opens the popup on a privileged tab instead of messaging it", async () => {
+  it("opens a centered window on a privileged tab without switching", async () => {
     browserMock.tabs.get.mockResolvedValue({ id: 5, url: "about:newtab" });
     await tabActivatedListener({ tabId: 5 });
-    await vi.waitFor(() =>
-      expect(browserMock.browserAction.setPopup).toHaveBeenCalled(),
-    );
-
-    await commandListener("toggle-launcher");
-
-    expect(browserMock.browserAction.openPopup).toHaveBeenCalled();
-    expect(browserMock.tabs.sendMessage).not.toHaveBeenCalled();
-  });
-
-  it("messages the content script on a normal tab", async () => {
-    browserMock.tabs.get.mockResolvedValue({ id: 6, url: "https://a.com" });
-    browserMock.tabs.query.mockResolvedValue([{ id: 6 }]);
-    await tabActivatedListener({ tabId: 6 });
-    await vi.waitFor(() =>
-      expect(browserMock.browserAction.setPopup).toHaveBeenCalled(),
-    );
 
     await commandListener("toggle-launcher");
 
     expect(browserMock.browserAction.openPopup).not.toHaveBeenCalled();
+    expect(browserMock.tabs.update).not.toHaveBeenCalled();
+    expect(browserMock.tabs.sendMessage).not.toHaveBeenCalled();
+    expect(browserMock.windows.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: "moz-extension://fake-id/popup/popup.html",
+        type: "popup",
+        width: 640,
+        height: 480,
+      }),
+    );
+  });
+
+  it("opens a centered launcher window when the active tab is privileged", async () => {
+    browserMock.tabs.query.mockResolvedValue([{ id: 5, url: "about:newtab" }]);
+
+    await commandListener("toggle-launcher");
+
+    expect(browserMock.browserAction.openPopup).not.toHaveBeenCalled();
+    expect(browserMock.tabs.sendMessage).not.toHaveBeenCalled();
+    expect(browserMock.windows.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: "moz-extension://fake-id/popup/popup.html",
+        type: "popup",
+      }),
+    );
+  });
+
+  it("places the window from cached bounds", async () => {
+    browserMock.tabs.get.mockResolvedValue({ id: 5, url: "about:newtab" });
+    await tabActivatedListener({ tabId: 5 });
+    await vi.waitFor(() => expect(browserMock.windows.getCurrent).toHaveBeenCalled());
+
+    await commandListener("toggle-launcher");
+
+    expect(browserMock.windows.create).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "popup", left: 320, top: 107 }),
+    );
+  });
+
+  it("logs when the centered window cannot be opened", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    browserMock.tabs.query.mockResolvedValue([{ id: 5, url: "about:newtab" }]);
+    browserMock.windows.getCurrent.mockRejectedValue(new Error("no window"));
+    browserMock.windows.create.mockRejectedValue(new Error("blocked"));
+
+    await commandListener("toggle-launcher");
+
+    expect(log).toHaveBeenCalledWith(
+      "Quick TAB Launcher: overlay window failed",
+      "blocked",
+    );
+    log.mockRestore();
+  });
+
+  it("does nothing when there is no active tab", async () => {
+    browserMock.tabs.query.mockResolvedValue([]);
+    await commandListener("toggle-launcher");
+    expect(browserMock.tabs.sendMessage).not.toHaveBeenCalled();
+    expect(browserMock.windows.create).not.toHaveBeenCalled();
+  });
+
+  it("messages the content script on a normal tab", async () => {
+    browserMock.tabs.query.mockResolvedValue([{ id: 6, url: "https://a.com" }]);
+
+    await commandListener("toggle-launcher");
+
+    expect(browserMock.browserAction.openPopup).not.toHaveBeenCalled();
+    expect(browserMock.windows.create).not.toHaveBeenCalled();
     expect(browserMock.tabs.sendMessage).toHaveBeenCalledWith(6, {
       action: "toggle",
     });
   });
 
   it("injects the launcher into tabs opened before install, then retries", async () => {
-    browserMock.tabs.query.mockResolvedValue([{ id: 7 }]);
+    browserMock.tabs.query.mockResolvedValue([{ id: 7, url: "https://example.com" }]);
     browserMock.tabs.sendMessage
       .mockRejectedValueOnce(new Error("Receiving end does not exist"))
       .mockResolvedValueOnce(undefined);
@@ -322,13 +280,13 @@ describe("background.js - shortcut on pages without the overlay (N1)", () => {
     await commandListener("toggle-launcher");
 
     expect(browserMock.tabs.executeScript).toHaveBeenCalledWith(7, {
-      file: "content/launcher.js",
+      file: "content/overlay-host.js",
     });
     expect(browserMock.tabs.sendMessage).toHaveBeenCalledTimes(2);
   });
 
   it("does not inject when the content script answers", async () => {
-    browserMock.tabs.query.mockResolvedValue([{ id: 7 }]);
+    browserMock.tabs.query.mockResolvedValue([{ id: 7, url: "https://example.com" }]);
     await commandListener("toggle-launcher");
     expect(browserMock.tabs.executeScript).not.toHaveBeenCalled();
   });
@@ -404,34 +362,81 @@ describe("background.js - panel messages", () => {
   });
 });
 
-describe("background.js - focus changes refresh the privileged flag (#2)", () => {
-  it("re-reads the active tab of the newly focused window", async () => {
+describe("background.js - overlay fallback", () => {
+  it("opens a centered window when the page cannot host the overlay", async () => {
     const browserMock = createBrowserMock();
-    loadBackground(browserMock);
-    const onFocus =
-      browserMock.windows.onFocusChanged.addListener.mock.calls[0][0];
-    browserMock.tabs.query.mockResolvedValue([{ id: 9 }]);
-    browserMock.tabs.get.mockResolvedValue({ id: 9, url: "about:newtab" });
-
-    await onFocus(3);
-    await vi.waitFor(() =>
-      expect(browserMock.browserAction.setPopup).toHaveBeenCalledWith({
-        popup: "popup/popup.html",
-      }),
-    );
-    expect(browserMock.tabs.query).toHaveBeenCalledWith({
-      active: true,
-      windowId: 3,
-    });
+    const { commandListener } = loadBackground(browserMock);
+    browserMock.tabs.query.mockResolvedValue([{ id: 7, url: "https://example.com" }]);
+    browserMock.tabs.sendMessage.mockRejectedValue(new Error("fail"));
+    browserMock.tabs.executeScript.mockRejectedValue(new Error("blocked"));
+    await commandListener("toggle-launcher");
+    expect(browserMock.windows.create).toHaveBeenCalled();
   });
 
   it("ignores focus leaving all Firefox windows", async () => {
     const browserMock = createBrowserMock();
     loadBackground(browserMock);
-    const onFocus =
-      browserMock.windows.onFocusChanged.addListener.mock.calls[0][0];
+    const onFocus = browserMock.windows.onFocusChanged.addListener.mock.calls[0][0];
     await onFocus(-1);
     expect(browserMock.tabs.query).not.toHaveBeenCalled();
+  });
+
+  it("refreshes context for the active tab of a focused window", async () => {
+    const browserMock = createBrowserMock();
+    loadBackground(browserMock);
+    browserMock.tabs.query.mockResolvedValue([{ id: 9, url: "https://example.com" }]);
+    const onFocus = browserMock.windows.onFocusChanged.addListener.mock.calls[0][0];
+    await onFocus(3);
+    expect(browserMock.tabs.get).toHaveBeenCalledWith(9);
+  });
+
+  it("skips context refresh when the focused window has no active tab", async () => {
+    const browserMock = createBrowserMock();
+    loadBackground(browserMock);
+    browserMock.tabs.query.mockResolvedValue([{}]);
+    const onFocus = browserMock.windows.onFocusChanged.addListener.mock.calls[0][0];
+    await onFocus(3);
+    expect(browserMock.tabs.get).not.toHaveBeenCalled();
+  });
+
+  it("refreshes when the active tab's url changes", async () => {
+    const browserMock = createBrowserMock();
+    const { tabUpdatedListener } = loadBackground(browserMock);
+    browserMock.tabs.query.mockResolvedValue([{ id: 42 }]);
+    await tabUpdatedListener(42, { url: "https://changed.com" });
+    expect(browserMock.tabs.get).toHaveBeenCalledWith(42);
+  });
+
+  it("ignores tab updates that are not a url change or not the active tab", async () => {
+    const browserMock = createBrowserMock();
+    const { tabUpdatedListener } = loadBackground(browserMock);
+    await tabUpdatedListener(1, {});
+    browserMock.tabs.query.mockResolvedValue([{ id: 2 }]);
+    await tabUpdatedListener(1, { url: "https://other.com" });
+    expect(browserMock.tabs.get).not.toHaveBeenCalled();
+  });
+
+  it("keeps going when the active tab disappears", async () => {
+    const browserMock = createBrowserMock();
+    const { tabActivatedListener } = loadBackground(browserMock);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    browserMock.tabs.get.mockRejectedValue(new Error("gone"));
+    browserMock.windows.getCurrent.mockRejectedValue(new Error("no window"));
+    await tabActivatedListener({ tabId: 8 });
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("uses default window size when cached bounds omit width and height", async () => {
+    const browserMock = createBrowserMock();
+    const { commandListener, tabActivatedListener } = loadBackground(browserMock);
+    browserMock.windows.getCurrent.mockResolvedValue({ left: 10, top: 20 });
+    browserMock.tabs.get.mockResolvedValue({ id: 5, url: "about:newtab" });
+    await tabActivatedListener({ tabId: 5 });
+    await commandListener("toggle-launcher");
+    expect(browserMock.windows.create).toHaveBeenCalledWith(
+      expect.objectContaining({ left: 10, top: 20 }),
+    );
   });
 });
 

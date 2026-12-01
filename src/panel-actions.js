@@ -54,7 +54,7 @@ function panelNavigationMessage(item, forceNewTab) {
   }
   if (item.type === "recent-closed") return { action: "restore-session", sessionId: item.sessionId };
   if (item.type === "web-search") {
-    return { action: "web-search", query: item.query, newTab: Boolean(forceNewTab) };
+    return { action: "web-search", query: item.query, newTab: true };
   }
   if (item.type === "url") {
     return { action: "navigate", type: "url", url: item.url, openInCurrent: false };

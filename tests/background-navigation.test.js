@@ -264,20 +264,20 @@ describe("background.js - web search (R9)", () => {
     });
   });
 
-  it("returns true from the exported handler after starting a web search", async () => {
+  it("returns true from the exported handler after starting a Google search", async () => {
     const { browserMock } = load(true);
     const { runWebSearch } = require("../background/navigation.js");
 
     await expect(
       runWebSearch({ query: "exported search", newTab: false }, 7),
     ).resolves.toBe(true);
-    expect(browserMock.search.query).toHaveBeenCalledWith({
-      text: "exported search",
-      tabId: 7,
+    expect(browserMock.tabs.create).toHaveBeenCalledWith({
+      url: "https://www.google.com/search?q=exported%20search",
+      active: true,
     });
   });
 
-  it("searches in the tab the panel is on", async () => {
+  it("opens Google in a new tab", async () => {
     const { messageListener, browserMock } = load(true);
     messageListener(
       { action: "web-search", query: "fattura iva", newTab: false },
@@ -285,39 +285,29 @@ describe("background.js - web search (R9)", () => {
       vi.fn(),
     );
     await vi.waitFor(() =>
-      expect(browserMock.search.query).toHaveBeenCalledWith({
-        text: "fattura iva",
-        tabId: 7,
+      expect(browserMock.tabs.create).toHaveBeenCalledWith({
+        url: "https://www.google.com/search?q=fattura%20iva",
+        active: true,
       }),
     );
   });
 
-  it("searches in a new tab with Ctrl+Enter or from the popup", async () => {
+  it("opens Google in a new tab from the popup too", async () => {
     const { messageListener, browserMock } = load(true);
-    messageListener(
-      { action: "web-search", query: "x", newTab: true },
-      { tab: { id: 7 } },
-      vi.fn(),
-    );
     messageListener(
       { action: "web-search", query: "y", newTab: false },
       {},
       vi.fn(),
     );
     await vi.waitFor(() =>
-      expect(browserMock.search.query).toHaveBeenCalledTimes(2),
+      expect(browserMock.tabs.create).toHaveBeenCalledWith({
+        url: "https://www.google.com/search?q=y",
+        active: true,
+      }),
     );
-    expect(browserMock.search.query).toHaveBeenCalledWith({
-      text: "x",
-      disposition: "NEW_TAB",
-    });
-    expect(browserMock.search.query).toHaveBeenCalledWith({
-      text: "y",
-      disposition: "NEW_TAB",
-    });
   });
 
-  it("does nothing without the permission", async () => {
+  it("googles without the search permission", async () => {
     const { messageListener, browserMock } = load(false);
     const sendResponse = vi.fn();
     messageListener(
@@ -326,8 +316,11 @@ describe("background.js - web search (R9)", () => {
       sendResponse,
     );
     await vi.waitFor(() =>
-      expect(sendResponse).toHaveBeenCalledWith({ ok: false }),
+      expect(sendResponse).toHaveBeenCalledWith({ ok: true }),
     );
-    expect(browserMock.search.query).not.toHaveBeenCalled();
+    expect(browserMock.tabs.create).toHaveBeenCalledWith({
+      url: "https://www.google.com/search?q=x",
+      active: true,
+    });
   });
 });

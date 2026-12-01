@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 for (const file of ["config-storage", "i18n", "icons", "render-utils", "render-states", "render-views"]) {
   Object.assign(globalThis, require(`../src/${file}.js`));
 }
-const { createOverlayDOM, translateOverlayDOM } = require("../content/launcher-dom.js");
+const { createOverlayDOM, translateOverlayDOM, createLauncherHost, setOverlayOpen } = require("../content/launcher-dom.js");
 
 function buildOverlay() {
   const root = document.createElement("div").attachShadow({ mode: "closed" });
@@ -37,6 +37,17 @@ describe("launcher overlay DOM", () => {
       expect(button.type).toBe("button");
     }
     expect(elements.settingsBtn.dataset.qalAction).toBe("open-options");
+  });
+
+  it("mounts the shadow host on the document and toggles overlay visibility", () => {
+    const host = createLauncherHost("qal-shadow-host");
+    expect(host.parentElement).toBe(document.documentElement);
+    const overlay = { style: { display: "none" } };
+    setOverlayOpen(overlay, true);
+    expect(overlay.style.display).toBe("");
+    setOverlayOpen(overlay, false);
+    expect(overlay.style.display).toBe("none");
+    host.remove();
   });
 
   it("connects the combobox to its listbox and keeps interactive banners outside it", () => {
