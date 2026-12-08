@@ -120,8 +120,8 @@ Prerequisites: Firefox 91+, Node.js 20+.
 | ------------------------ | ---------------------------------- |
 | Open/close the launcher  | `Ctrl+Shift+Space` or toolbar icon |
 | Navigate results         | `Arrow Up` / `Arrow Down` / `Tab`  |
-| Open selected result     | `Enter`                            |
-| Open in new tab          | `Ctrl+Enter`                       |
+| Open selected result     | `Enter` (new tab for URLs)         |
+| Open in current tab      | `Shift+Enter`                      |
 | Close a tab from results | Click the X button on tab results  |
 | Dismiss the launcher     | `Escape` or click the backdrop     |
 

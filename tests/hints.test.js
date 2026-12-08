@@ -96,8 +96,8 @@ describe("renderFooterHints", () => {
   it("renders Mac modifiers on Mac", () => {
     renderFooterHints(footer, { mode: "search", expanded: false, isMac: true });
     const kbds = [...footer.querySelectorAll("kbd")].map((k) => k.textContent);
-    expect(kbds).toContain("⌘");
-    expect(kbds).not.toContain("Ctrl");
+    expect(kbds).toContain("⇧");
+    expect(kbds).not.toContain("Shift");
   });
 
   it("renders the help toggle as a button with its state", () => {

@@ -37,18 +37,18 @@ function panelAppendConfirm({ state, elements }, affected) {
   row?.appendChild(buildConfirmStrip(tCount("confirm.closeTabs", affected)));
 }
 
-function panelNavigateTo(context, item, forceNewTab) {
+function panelNavigateTo(context, item, replaceCurrent) {
   const { state, hooks, controller } = context;
   if (item.type === "command") {
     if (item.confirm && state.pendingConfirmId !== item.id) controller.requestConfirm(item);
     else hooks.runCommand(item.id);
     return;
   }
-  browser.runtime.sendMessage(panelNavigationMessage(item, forceNewTab));
+  browser.runtime.sendMessage(panelNavigationMessage(item, replaceCurrent));
   hooks.afterNavigate(item);
 }
 
-function panelNavigationMessage(item, forceNewTab) {
+function panelNavigationMessage(item, replaceCurrent) {
   if (PANEL_CLOSABLE_TYPES.includes(item.type)) {
     return { action: "navigate", type: "tab", tabId: item.id };
   }
@@ -59,7 +59,7 @@ function panelNavigationMessage(item, forceNewTab) {
   if (item.type === "url") {
     return { action: "navigate", type: "url", url: item.url, openInCurrent: false };
   }
-  return { action: "navigate", type: item.type, url: item.url, openInCurrent: !forceNewTab };
+  return { action: "navigate", type: item.type, url: item.url, openInCurrent: Boolean(replaceCurrent) };
 }
 
 async function panelCloseTab(context, index) {
@@ -130,7 +130,7 @@ function panelHandleResultClick(context, e) {
   if (!itemEl) return;
   const index = Number(itemEl.dataset.index);
   if (index >= 0 && index < state.flatResults.length) {
-    controller.navigateTo(state.flatResults[index], e.ctrlKey || e.metaKey);
+    controller.navigateTo(state.flatResults[index], e.shiftKey);
   }
 }
 
@@ -177,7 +177,7 @@ function panelHandleKeydown(context, e) {
       break;
     case "Enter":
       e.preventDefault();
-      if (state.selectedIndex >= 0) controller.navigateTo(state.flatResults[state.selectedIndex], e.ctrlKey || e.metaKey);
+      if (state.selectedIndex >= 0) controller.navigateTo(state.flatResults[state.selectedIndex], e.shiftKey);
       break;
     case "Escape":
       e.preventDefault();

@@ -142,11 +142,11 @@ describe("panel controller", () => {
     [{ type: "web-search", query: "words" }, true, { action: "web-search", query: "words", newTab: true }],
     [{ type: "url", url: "https://youtube.com/" }, false, { action: "navigate", type: "url", url: "https://youtube.com/", openInCurrent: false }],
     [{ type: "url", url: "https://youtube.com/" }, true, { action: "navigate", type: "url", url: "https://youtube.com/", openInCurrent: false }],
-    [{ type: "bookmark", url: "https://example.com" }, false, { action: "navigate", type: "bookmark", url: "https://example.com", openInCurrent: true }],
-    [{ type: "history", url: "https://example.com" }, true, { action: "navigate", type: "history", url: "https://example.com", openInCurrent: false }],
-  ])("navigates %j and delegates the host outcome", (item, newTab, message) => {
+    [{ type: "bookmark", url: "https://example.com" }, false, { action: "navigate", type: "bookmark", url: "https://example.com", openInCurrent: false }],
+    [{ type: "history", url: "https://example.com" }, true, { action: "navigate", type: "history", url: "https://example.com", openInCurrent: true }],
+  ])("navigates %j and delegates the host outcome", (item, replaceCurrent, message) => {
     const panel = setup();
-    panel.controller.navigateTo(item, newTab);
+    panel.controller.navigateTo(item, replaceCurrent);
     expect(browser.runtime.sendMessage).toHaveBeenCalledWith(message);
     expect(panel.hooks.afterNavigate).toHaveBeenCalledWith(item);
   });

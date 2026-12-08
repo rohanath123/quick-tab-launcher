@@ -808,7 +808,7 @@ describe("launcher.js - result item click navigation", () => {
     );
   });
 
-  it("sends navigate with openInCurrent false when ctrlKey is pressed on a bookmark result", async () => {
+  it("opens a bookmark in a new tab on click, or the current tab with Shift", async () => {
     browserMock.runtime.sendMessage.mockResolvedValue({
       tabs: [],
       bookmarks: [
@@ -822,14 +822,18 @@ describe("launcher.js - result item click navigation", () => {
     await typeAndFlush(input, "click");
 
     browserMock.runtime.sendMessage.mockClear();
-
     const item = shadowRoot.querySelector('[data-type="bookmarks"]');
-    item.dispatchEvent(
-      new MouseEvent("click", { bubbles: true, ctrlKey: true }),
-    );
-
+    item.click();
     expect(browserMock.runtime.sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({ action: "navigate", openInCurrent: false }),
+    );
+
+    browserMock.runtime.sendMessage.mockClear();
+    item.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, shiftKey: true }),
+    );
+    expect(browserMock.runtime.sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "navigate", openInCurrent: true }),
     );
   });
 

@@ -120,8 +120,8 @@ Prerequisiti: Firefox 91+, Node.js 20+.
 | ------------------------------- | -------------------------------------- |
 | Apri/chiudi il launcher         | `Ctrl+Shift+Space` o icona toolbar     |
 | Naviga i risultati              | `Freccia Su` / `Freccia Giu` / `Tab`   |
-| Apri il risultato selezionato   | `Enter`                                |
-| Apri in nuova scheda            | `Ctrl+Enter`                           |
+| Apri il risultato selezionato   | `Enter` (nuova scheda per gli URL)     |
+| Apri nella scheda attuale       | `Shift+Enter`                          |
 | Chiudi una scheda dai risultati | Clicca il pulsante X sui risultati tab |
 | Chiudi il launcher              | `Escape` o clicca sullo sfondo         |
 

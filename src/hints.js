@@ -10,7 +10,7 @@ const HINTS = {
   "enter-open": { keys: ["↵"], label: "hints.open" },
   "enter-run": { keys: ["↵"], label: "hints.run" },
   navigate: { keys: ["↑↓"], label: "hints.navigate" },
-  "new-tab": { keys: ["Ctrl", "↵"], label: "hints.newTab" },
+  "new-tab": { keys: ["Shift", "↵"], label: "hints.newTab" },
   actions: { keys: [">"], label: "hints.actions" },
   group: { keys: ["Alt", "G"], label: "hints.group" },
   fulltext: { keys: ["Alt", "C"], label: "hints.fulltext" },
